@@ -99,7 +99,7 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
 .tile .del.armed{border-color:var(--bad);color:var(--bad)}
 .empty{grid-column:1/-1;color:var(--mute);text-align:center;padding:40px 10px}
 .libfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
-.libfoot span{margin-right:auto}
+.libfoot span{margin-right:auto;flex:1 1 260px;max-height:6.5em;overflow:auto}
 #installBtn[hidden]{display:none}
 #fingLayer{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}
 #fingLayer span{position:absolute;transform:translate(-50%,-100%);font:700 13px/1 Figtree,sans-serif;color:#222;padding:1px 2px;border-radius:4px;background:rgba(251,250,246,.85)}
@@ -129,7 +129,7 @@ body.editing #sheetWrap{cursor:crosshair}
 <div class="bar">
   <div class="title" id="title">MegaMidiMaster</div>
   <button class="btn" id="libBtn">♪ Bibliothek</button>
-  <input type="file" id="file" accept=".xml,.musicxml,.mxl,.mid,.midi" multiple>
+  <input type="file" id="file" multiple>
   <input type="file" id="bfile" accept=".json,application/json">
   <div class="seg" role="group" aria-label="Modus" id="modeSeg">
     <button data-v="wait" aria-pressed="true">Warten</button><button data-v="tempo" aria-pressed="false">Im Tempo</button><button data-v="listen" aria-pressed="false">Anhören</button>
@@ -220,6 +220,7 @@ function audio() {
   if (ac && ac.state === 'suspended') ac.resume();
   return ac;
 }
+const APP_VERSION = '2026-12-07a';
 const SAMPLE_URL = 'https://cdn.jsdelivr.net/npm/tonejs-instrument-piano-mp3@1.1.2/';
 const EN = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
 const buffers = new Map(), loading = new Map(), failed = new Map();
@@ -880,21 +881,46 @@ const KIND_LABEL = { xml: 'MusicXML', mxl: 'MusicXML', midi: 'MIDI – nur falle
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ago = t => { if (!t) return 'noch nie geübt'; const d = Math.floor((Date.now() - t) / 86400000); return d <= 0 ? 'heute geübt' : d === 1 ? 'gestern geübt' : 'vor ' + d + ' Tagen geübt'; };
 
-async function titleFromFile(f, kind) {
-  let t = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
-  if (kind === 'xml') { try { const d = new DOMParser().parseFromString(await f.text(), 'application/xml');
-    const w = d.querySelector('work-title, movement-title'); if (w && w.textContent.trim()) t = w.textContent.trim(); } catch (e) {} }
-  return t;
+// Recognise a file by its content, not its name (Android often hides or changes extensions).
+const latin = u8 => { let t = ''; for (let i = 0; i < u8.length; i++) t += String.fromCharCode(u8[i]); return t; };
+async function sniff(f) {
+  const head = new Uint8Array(await f.slice(0, 16384).arrayBuffer()), h = latin(head);
+  if (h.startsWith('MThd') || (h.startsWith('RIFF') && h.slice(8, 12) === 'RMID')) return { kind: 'midi', data: f };
+  if (h.startsWith('%PDF')) return { err: 'ist eine PDF. Noten als PDF oder Foto zuerst mit einer Scanner-App (z. B. PlayScore) in MusicXML umwandeln.' };
+  if (/^\x89PNG|^\xFF\xD8\xFF/.test(h)) return { err: 'ist ein Bild. Zuerst mit einer Scanner-App (z. B. PlayScore) in MusicXML umwandeln.' };
+  if (h.startsWith('PK')) {
+    const all = latin(new Uint8Array(await f.arrayBuffer()));
+    if (/\.mscx/.test(all)) return { err: 'ist eine MuseScore-Datei (.mscz). In MuseScore über „Datei → Exportieren → MusicXML“ speichern.' };
+    if (/META-INF\/container\.xml|\.musicxml|\.xml/.test(all)) return { kind: 'mxl', data: f };
+    return { err: 'ist ein ZIP-Archiv ohne Noten darin.' };
+  }
+  // text: UTF-8 or UTF-16 (Finale and Sibelius sometimes save UTF-16)
+  let enc = 'utf-8';
+  if (head[0] === 0xFF && head[1] === 0xFE) enc = 'utf-16le'; else if (head[0] === 0xFE && head[1] === 0xFF) enc = 'utf-16be';
+  else if (head[0] === 0x3C && head[1] === 0x00) enc = 'utf-16le'; else if (head[0] === 0x00 && head[1] === 0x3C) enc = 'utf-16be';
+  let text;
+  try { text = new TextDecoder(enc).decode(await f.arrayBuffer()); } catch (e) { return { err: 'konnte nicht gelesen werden.' }; }
+  text = text.replace(/^﻿/, '');
+  if (/<score-timewise/.test(text.slice(0, 20000))) return { err: 'ist MusicXML im Format „timewise“, das die Notenanzeige nicht kann. In MuseScore öffnen und neu als MusicXML exportieren.' };
+  if (!/<score-partwise/.test(text.slice(0, 50000))) return { err: /<\?xml|<html/i.test(text.slice(0, 200)) ? 'ist eine XML-Datei, aber keine MusicXML-Noten.' : 'wurde nicht als MusicXML oder MIDI erkannt.' };
+  if (enc !== 'utf-8') text = text.replace(/(<\?xml[^>]*encoding=["'])utf-16(["'])/i, '$1UTF-8$2');
+  return { kind: 'xml', data: enc === 'utf-8' ? f : new Blob([text], { type: 'application/xml' }), text };
 }
 async function addFiles(files) {
-  const added = [];
+  const added = [], problems = [];
   for (const f of files) {
-    if (!/\.(xml|musicxml|mxl|midi?)$/i.test(f.name)) continue;
-    const kind = kindOf(f.name);
-    const rec = { id: newId(), title: await titleFromFile(f, kind), file: f.name, kind, data: f.slice(0, f.size, f.type || 'application/octet-stream'), added: Date.now(), played: 0, best: null, fav: false };
-    await DB.put(rec); added.push(rec);
+    let r;
+    try { r = await sniff(f); } catch (e) { r = { err: 'konnte nicht gelesen werden.' }; }
+    if (r.err) { problems.push('„' + f.name + '“ ' + r.err); continue; }
+    let title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+    if (r.kind === 'xml') { try { const d = new DOMParser().parseFromString(r.text || await r.data.text(), 'application/xml');
+      const w = d.querySelector('work-title, movement-title'); if (w && w.textContent.trim()) title = w.textContent.trim(); } catch (e) {} }
+    // copy the bytes: on Android a picked file can become unreadable later if only a reference is kept
+    const data = new Blob([await r.data.arrayBuffer()], { type: r.data.type || 'application/octet-stream' });
+    const rec = { id: newId(), title, file: f.name, kind: r.kind, data, added: Date.now(), played: 0, best: null, fav: false };
+    try { await DB.put(rec); added.push(rec); } catch (e) { problems.push('„' + f.name + '“ konnte nicht gespeichert werden (' + (e && e.message || e) + ').'); }
   }
-  return added;
+  return { added, problems };
 }
 let curRec = null;
 async function openSong(rec) {
@@ -921,7 +947,7 @@ async function renderLib() {
     <button class="fav" data-act="fav" aria-pressed="${!!r.fav}" aria-label="Favorit">★</button>
     ${r.kind === 'demo' ? '' : '<button class="del" data-act="del">Entfernen</button>'}</div>`).join('')
     : `<div class="empty">${total ? 'Nichts gefunden.' : 'Noch keine Stücke. Tippe auf „+ Stücke hinzufügen“ und wähle MusicXML- oder MIDI-Dateien aus.'}</div>`;
-  $('libInfo').textContent = total + (total === 1 ? ' Stück' : ' Stücke') + (DB.mem ? ' – Achtung: Speichern ist hier nicht möglich, die Liste geht beim Schließen verloren.' : ' – gespeichert in diesem Browser.');
+  $('libInfo').textContent = 'Version ' + APP_VERSION + ' · ' + total + (total === 1 ? ' Stück' : ' Stücke') + (DB.mem ? ' – Achtung: Speichern ist hier nicht möglich, die Liste geht beim Schließen verloren.' : ' – gespeichert in diesem Browser.');
 }
 $('libGrid').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -939,10 +965,12 @@ $('libSearch').oninput = () => renderLib();
 $('addBtn').onclick = () => $('file').click();
 $('file').onchange = async e => {
   const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
-  const added = await addFiles(files);
-  if (!added.length) { setMsg('Keine passenden Dateien (MusicXML .musicxml/.xml/.mxl oder MIDI .mid).', 'bad'); return; }
-  if (added.length === 1) { $('libDlg').close(); openSong(added[0]); }
-  else { renderLib(); setMsg(added.length + ' Stücke hinzugefügt.', 'ok'); }
+  $('libInfo').textContent = 'Prüfe ' + files.length + (files.length === 1 ? ' Datei …' : ' Dateien …');
+  const { added, problems } = await addFiles(files);
+  if (added.length === 1 && !problems.length) { $('libDlg').close(); openSong(added[0]); return; }
+  await renderLib();
+  $('libInfo').textContent = (added.length ? added.length + (added.length === 1 ? ' Stück' : ' Stücke') + ' hinzugefügt. ' : '') + (problems.length ? 'Nicht hinzugefügt: ' + problems.join(' ') : '');
+  if (!$('libDlg').open) $('libDlg').showModal();
 };
 const toB64 = blob => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(blob); });
 const fromB64 = (b64, type) => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type || 'application/octet-stream' }); };

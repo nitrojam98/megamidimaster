@@ -1,5 +1,5 @@
 // MegaMidiMaster – Service Worker: offline use and receiving files via Android "Teilen"
-const CACHE = 'mmm-v1';
+const CACHE = 'mmm-v3';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -37,15 +37,22 @@ async function handleShare(req) {
   let n = 0;
   try {
     const form = await req.formData();
-    const files = form.getAll('file').filter(f => f && f.name && /\.(xml|musicxml|mxl|midi?)$/i.test(f.name));
+    const files = [];
+    for (const f of form.getAll('file')) {
+      if (!f || !f.size) continue;
+      const copy = new Blob([await f.arrayBuffer()], { type: f.type || 'application/octet-stream' });
+      const h = new Uint8Array(await f.slice(0, 4).arrayBuffer()), sig = String.fromCharCode(...h);
+      if (sig === 'MThd') files.push({ f, copy, kind: 'midi' });
+      else if (sig.startsWith('PK')) files.push({ f, copy, kind: 'mxl' });
+      else if (sig !== '%PDF') files.push({ f, copy, kind: 'xml' });
+    }
     if (files.length) {
       const db = await openDb();
       await new Promise((res, rej) => {
         const t = db.transaction('songs', 'readwrite'), st = t.objectStore('songs');
-        for (const f of files) {
-          const kind = /\.midi?$/i.test(f.name) ? 'midi' : /\.mxl$/i.test(f.name) ? 'mxl' : 'xml';
+        for (const { f, copy, kind } of files) {
           st.put({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '),
-            file: f.name, kind, data: f, added: Date.now(), played: 0, best: null, fav: false });
+            file: f.name, kind, data: copy, added: Date.now(), played: 0, best: null, fav: false });
           n++;
         }
         t.oncomplete = res; t.onerror = () => rej(t.error);
