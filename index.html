@@ -220,7 +220,7 @@ function audio() {
   if (ac && ac.state === 'suspended') ac.resume();
   return ac;
 }
-const APP_VERSION = '2026-12-07a';
+const APP_VERSION = '2026-12-07b';
 const SAMPLE_URL = 'https://cdn.jsdelivr.net/npm/tonejs-instrument-piano-mp3@1.1.2/';
 const EN = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
 const buffers = new Map(), loading = new Map(), failed = new Map();
@@ -881,6 +881,29 @@ const KIND_LABEL = { xml: 'MusicXML', mxl: 'MusicXML', midi: 'MIDI – nur falle
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ago = t => { if (!t) return 'noch nie geübt'; const d = Math.floor((Date.now() - t) / 86400000); return d <= 0 ? 'heute geübt' : d === 1 ? 'gestern geübt' : 'vor ' + d + ' Tagen geübt'; };
 
+// Minimal ZIP reader (stored + deflate) using the browser's own decompression
+function zipEntries(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf); let e = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('kein ZIP-Verzeichnis');
+  const n = dv.getUint16(e + 10, true), out = []; let p = dv.getUint32(e + 16, true);
+  for (let k = 0; k < n && dv.getUint32(p, true) === 0x02014b50; k++) {
+    const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true),
+      nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const raw = u8.subarray(p + 46, p + 46 + nlen);
+    const name = flags & 0x800 ? new TextDecoder('utf-8').decode(raw) : latin(raw);
+    p += 46 + nlen + xlen + clen;
+    if (!name.endsWith('/')) out.push({ name, method, csize, off });
+  }
+  return out;
+}
+async function zipGet(buf, en) {
+  const dv = new DataView(buf), start = en.off + 30 + dv.getUint16(en.off + 26, true) + dv.getUint16(en.off + 28, true);
+  const raw = new Uint8Array(buf, start, en.csize);
+  if (en.method === 0) return raw.slice();
+  if (en.method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('Komprimierung nicht unterstützt');
+  return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+}
 // Recognise a file by its content, not its name (Android often hides or changes extensions).
 const latin = u8 => { let t = ''; for (let i = 0; i < u8.length; i++) t += String.fromCharCode(u8[i]); return t; };
 async function sniff(f) {
@@ -889,10 +912,15 @@ async function sniff(f) {
   if (h.startsWith('%PDF')) return { err: 'ist eine PDF. Noten als PDF oder Foto zuerst mit einer Scanner-App (z. B. PlayScore) in MusicXML umwandeln.' };
   if (/^\x89PNG|^\xFF\xD8\xFF/.test(h)) return { err: 'ist ein Bild. Zuerst mit einer Scanner-App (z. B. PlayScore) in MusicXML umwandeln.' };
   if (h.startsWith('PK')) {
-    const all = latin(new Uint8Array(await f.arrayBuffer()));
-    if (/\.mscx/.test(all)) return { err: 'ist eine MuseScore-Datei (.mscz). In MuseScore über „Datei → Exportieren → MusicXML“ speichern.' };
-    if (/META-INF\/container\.xml|\.musicxml|\.xml/.test(all)) return { kind: 'mxl', data: f };
-    return { err: 'ist ein ZIP-Archiv ohne Noten darin.' };
+    const buf = await f.arrayBuffer(); let entries;
+    try { entries = zipEntries(buf); } catch (e) { return { err: 'ist ein beschädigtes ZIP-Archiv.' }; }
+    const names = entries.map(e => e.name);
+    if (names.includes('META-INF/container.xml')) return { kind: 'mxl', data: f };      // a compressed MusicXML (.mxl)
+    const music = entries.filter(e => !/^__MACOSX\/|(^|\/)\./.test(e.name) && /\.(musicxml|xml|mxl|midi?|zip)$/i.test(e.name));
+    if (!music.length) return { err: names.some(n => /\.mscx$/i.test(n)) ? 'ist eine MuseScore-Datei (.mscz). In MuseScore über „Datei → Exportieren → MusicXML“ speichern.' : 'ist ein ZIP-Archiv ohne Noten darin.' };
+    const files = [];
+    for (const e of music) { try { files.push(new File([await zipGet(buf, e)], e.name.split('/').pop())); } catch (err) {} }
+    return { multi: files };
   }
   // text: UTF-8 or UTF-16 (Finale and Sibelius sometimes save UTF-16)
   let enc = 'utf-8';
@@ -906,11 +934,17 @@ async function sniff(f) {
   if (enc !== 'utf-8') text = text.replace(/(<\?xml[^>]*encoding=["'])utf-16(["'])/i, '$1UTF-8$2');
   return { kind: 'xml', data: enc === 'utf-8' ? f : new Blob([text], { type: 'application/xml' }), text };
 }
-async function addFiles(files) {
+async function addFiles(files, depth = 0) {
   const added = [], problems = [];
   for (const f of files) {
     let r;
     try { r = await sniff(f); } catch (e) { r = { err: 'konnte nicht gelesen werden.' }; }
+    if (r.multi) {                                     // a ZIP with several pieces: add each one
+      if (depth > 2) continue;
+      const sub = await addFiles(r.multi, depth + 1); added.push(...sub.added); problems.push(...sub.problems.map(x => '(aus „' + f.name + '“) ' + x));
+      if (!r.multi.length) problems.push('„' + f.name + '“ ließ sich nicht entpacken.');
+      continue;
+    }
     if (r.err) { problems.push('„' + f.name + '“ ' + r.err); continue; }
     let title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     if (r.kind === 'xml') { try { const d = new DOMParser().parseFromString(r.text || await r.data.text(), 'application/xml');
@@ -938,7 +972,7 @@ async function saveResult(acc) {
 }
 async function renderLib() {
   const q = $('libSearch').value.trim().toLowerCase();
-  let list = await DB.all();
+  let list = (await DB.all()).filter(r => r.kind !== 'inbox');
   const total = list.length;
   list = list.filter(r => !q || (r.title || '').toLowerCase().includes(q) || (r.file || '').toLowerCase().includes(q));
   list.sort((a, b) => (b.fav - a.fav) || ((b.played || 0) - (a.played || 0)) || (b.added - a.added));
@@ -1010,21 +1044,27 @@ requestAnimationFrame(tick);
 initMidi();
 (async () => {
   const shared = new URLSearchParams(location.search).get('shared');
-  if (shared) {
-    try { history.replaceState(null, '', location.pathname); } catch (e) {}
-    await renderLib(); $('libDlg').showModal();
-    $('libInfo').textContent = shared === '0' ? 'Die geteilte Datei war keine MusicXML- oder MIDI-Datei.' : shared + (shared === '1' ? ' Stück' : ' Stücke') + ' über „Teilen“ hinzugefügt.';
-  }
-  if (!window.opensheetmusicdisplay) { setMsg('Die Notenbibliothek konnte nicht geladen werden – bitte Internetverbindung prüfen.', 'bad'); return; }
+  if (shared !== null) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
   let list = [];
   try { list = await DB.all(); } catch (e) {}
+  // files received via Android "Teilen" wait in an inbox until the page sorts them (ZIPs are unpacked here)
+  const inbox = list.filter(r => r.kind === 'inbox');
+  let shareNote = '';
+  if (inbox.length) {
+    const { added, problems } = await addFiles(inbox.map(r => new File([r.data], r.file || 'Datei')));
+    for (const r of inbox) await DB.del(r.id).catch(() => {});
+    list = list.filter(r => r.kind !== 'inbox').concat(added);
+    shareNote = (added.length ? added.length + (added.length === 1 ? ' Stück' : ' Stücke') + ' über „Teilen“ hinzugefügt. ' : '') + (problems.length ? 'Nicht hinzugefügt: ' + problems.join(' ') : '');
+  } else if (shared === '0') shareNote = 'Die geteilte Datei war keine MusicXML-, MIDI- oder ZIP-Datei.';
+  if (shareNote) { await renderLib(); $('libDlg').showModal(); $('libInfo').textContent = shareNote; }
+  if (!window.opensheetmusicdisplay) { setMsg('Die Notenbibliothek konnte nicht geladen werden – bitte Internetverbindung prüfen.', 'bad'); return; }
   if (!list.some(r => r.kind === 'demo')) {
     const demo = { id: 'demo-ode', title: 'Ode an die Freude (Beispiel)', file: '', kind: 'demo', data: null, added: 0, played: 0, best: null, fav: false };
     try { await DB.put(demo); } catch (e) {} list.push(demo);
   }
-  const last = list.find(r => r.id === store.get('lastId', '')) || list.find(r => r.kind === 'demo') || list[0];
+  const last = list.find(r => r.id === store.get('lastId', '')) || list.find(r => r.kind === 'demo') || list.find(r => r.kind !== 'inbox');
   if (last) await openSong(last);
-  if (shared) renderLib();
+  if (shareNote) { await renderLib(); $('libInfo').textContent = shareNote; }
 })();
 window.__S = S; window.__noteOn = noteOn; window.__demo = demoXml; window.__fp = () => fingPos; window.__buf = () => buffers.size; window.__tone = tone;
 }

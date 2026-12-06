@@ -1,5 +1,5 @@
 // MegaMidiMaster – Service Worker: offline use and receiving files via Android "Teilen"
-const CACHE = 'mmm-v3';
+const CACHE = 'mmm-v4';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -40,19 +40,15 @@ async function handleShare(req) {
     const files = [];
     for (const f of form.getAll('file')) {
       if (!f || !f.size) continue;
-      const copy = new Blob([await f.arrayBuffer()], { type: f.type || 'application/octet-stream' });
-      const h = new Uint8Array(await f.slice(0, 4).arrayBuffer()), sig = String.fromCharCode(...h);
-      if (sig === 'MThd') files.push({ f, copy, kind: 'midi' });
-      else if (sig.startsWith('PK')) files.push({ f, copy, kind: 'mxl' });
-      else if (sig !== '%PDF') files.push({ f, copy, kind: 'xml' });
+      files.push({ f, copy: new Blob([await f.arrayBuffer()], { type: f.type || 'application/octet-stream' }) });
     }
     if (files.length) {
       const db = await openDb();
       await new Promise((res, rej) => {
         const t = db.transaction('songs', 'readwrite'), st = t.objectStore('songs');
-        for (const { f, copy, kind } of files) {
+        for (const { f, copy } of files) {
           st.put({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '),
-            file: f.name, kind, data: copy, added: Date.now(), played: 0, best: null, fav: false });
+            file: f.name, kind: 'inbox', data: copy, added: Date.now(), played: 0, best: null, fav: false });
           n++;
         }
         t.oncomplete = res; t.onerror = () => rej(t.error);
