@@ -101,6 +101,26 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
 .libfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 .libfoot span{margin-right:auto}
 #installBtn[hidden]{display:none}
+#fingLayer{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}
+#fingLayer span{position:absolute;transform:translate(-50%,-100%);font:700 13px/1 Figtree,sans-serif;color:#222;padding:1px 2px;border-radius:4px;background:rgba(251,250,246,.85)}
+#fingLayer span.below{transform:translate(-50%,0)}
+#fingLayer span.left{transform:translate(-100%,-50%)}
+#fingLayer span.m{color:#1659c7}
+#fingLayer span.a{color:#6b7280;font-style:italic;font-weight:600}
+#fingLayer .sel{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #ff9a3c;box-shadow:0 0 0 3px rgba(255,154,60,.3)}
+#fedit{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:25;display:none;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;padding:10px;border-radius:14px;background:rgba(21,23,28,.96);border:1px solid var(--ff,#ff9a3c);max-width:96vw}
+body.editing #fedit{display:flex}
+body.editing #sheetWrap{cursor:crosshair}
+#fedit .hint{color:#cfd5df;font-size:14px;margin:0 6px}
+#fedit .fk{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:20px;font-weight:800;cursor:pointer}
+#fedit .fk:hover{border-color:#ff9a3c}
+#fingDlg .opt{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:16px}
+#fingDlg .opt input{width:22px;height:22px;accent-color:var(--acc)}
+#fingDlg .acts{display:grid;gap:8px;margin:14px 0}
+#fingDlg .acts .btn{text-align:left;min-height:46px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:#cfd5df}
+.legend b{font-weight:800}
+#fingInfo{font-size:14px;color:var(--mute)}
 @media(max-width:700px){.bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.bar>*{flex:none}.title{max-width:45vw;font-size:15px}.hud{gap:10px;padding:6px 10px}.hud b{font-size:16px}input[type=range]{width:80px}#msg{max-width:46%;font-size:13px}}
 @media(prefers-reduced-motion:reduce){#sheetWrap{transition:none}}
 </style>
@@ -121,6 +141,8 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
   <div class="seg" role="group" aria-label="Ansicht" id="viewSeg">
     <button data-v="both" aria-pressed="true">Beides</button><button data-v="sheet" aria-pressed="false">Noten</button><button data-v="fall" aria-pressed="false">Fallend</button>
   </div>
+  <select id="soundSel" aria-label="Klang" title="Klang beim Abspielen"><option value="piano">🔊 Flügel</option><option value="synth">🔊 Einfach</option><option value="off">🔇 Aus</option></select>
+  <button class="btn" id="fingBtn" title="Fingersätze">🖐 Finger</button>
   <button class="btn" id="focusBtn" title="Nur Noten im Vollbild">⛶ Vollbild</button>
   <button class="btn" id="restartBtn" title="Von vorn">⟲ Neustart</button>
   <button class="btn primary" id="playBtn">Start</button>
@@ -128,7 +150,7 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
   <button class="pill" id="midiPill"><span class="dot"></span><span id="midiTxt">MIDI …</span></button>
 </div>
 <main id="main" data-view="both">
-  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="sheetMsg"></div></div>
+  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="fingLayer"></div><div id="sheetMsg"></div></div>
   <div id="fallWrap"><canvas id="fall"></canvas>
     <div id="msg">Lade Beispielstück …</div>
     <div class="hud"><div><b id="hHit">0</b><span>Richtig</span></div><div><b id="hErr">0</b><span>Fehler</span></div><div><b id="hAcc">–</b><span>Genauigkeit</span></div></div>
@@ -139,6 +161,20 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
 
 <div id="fctl"><div id="fstat"><span id="fHit">✓ 0</span><span id="fErr">✗ 0</span></div><button class="btn primary" id="fPlay">Start</button><button class="btn" id="fRestart" aria-label="Von vorn">⟲</button><button class="btn" id="fExit">✕ Vollbild beenden</button></div>
 <div id="fmsg" role="status"></div>
+<div id="fedit"><span class="hint" id="feditHint">Note antippen, dann Finger wählen</span><button class="fk" data-f="1">1</button><button class="fk" data-f="2">2</button><button class="fk" data-f="3">3</button><button class="fk" data-f="4">4</button><button class="fk" data-f="5">5</button><button class="btn" data-f="0">Löschen</button><button class="btn primary" id="feditDone">Fertig</button></div>
+<dialog id="fingDlg"><h2>Fingersätze</h2>
+  <label class="opt"><input type="checkbox" id="fShow"> Fingersätze anzeigen</label>
+  <label class="opt"><input type="checkbox" id="fAutoNew"> Bei neuen Stücken automatisch vorschlagen</label>
+  <div class="legend"><span><b style="color:#222;background:#fbfaf6;padding:0 4px;border-radius:4px">3</b> aus der Datei</span><span><b style="color:#1659c7;background:#fbfaf6;padding:0 4px;border-radius:4px">3</b> eigene</span><span><i style="color:#6b7280;background:#fbfaf6;padding:0 4px;border-radius:4px;font-weight:600">3</i> Vorschlag</span></div>
+  <div class="acts">
+    <button class="btn primary" id="fEdit">✎ Selbst eintragen – Note antippen, Finger wählen</button>
+    <button class="btn" id="fAuto">Automatisch vorschlagen (füllt nur leere Noten)</button>
+    <button class="btn" id="fClrAuto">Vorschläge entfernen</button>
+    <button class="btn" id="fClrMan">Eigene Fingersätze entfernen</button>
+  </div>
+  <p id="fingInfo"></p>
+  <div class="row"><button class="btn" id="fingClose">Schließen</button></div>
+</dialog>
 <dialog id="libDlg" aria-label="Bibliothek">
   <div class="libhead"><h2>Bibliothek</h2><input type="search" id="libSearch" placeholder="Suchen …" aria-label="Stücke suchen"><button class="btn primary" id="addBtn">+ Stücke hinzufügen</button><button class="btn" id="libClose">Schließen</button></div>
   <div id="libGrid"></div>
@@ -155,6 +191,7 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
     <li>Ohne Klavier zum Testen: Tasten auf dem Bildschirm antippen oder am PC A W S E D F T G Z H U J K drücken.</li>
   </ul>
   <p id="midiDetail"></p>
+  <p id="soundInfo" style="font-size:14px;color:var(--mute)"></p>
   <div class="row"><select id="midiSel" aria-label="MIDI-Eingang"></select><button class="btn" id="midiRetry">Erneut verbinden</button><button class="btn primary" id="midiClose">OK</button></div>
 </dialog>
 
@@ -169,22 +206,69 @@ const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
 
 // ---------- state ----------
 const S = { steps: [], measures: [], i: 0, pos: 0, shownPos: 0, playing: false, mode: 'wait', hand: 'both', tempo: 0.7,
-  hits: 0, errors: 0, misses: 0, pressed: new Map(), flash: new Map(), lo: 48, hi: 84, kind: 'xml', cursorPos: 0, bpm: 100, finished: false };
+  hits: 0, errors: 0, misses: 0, pressed: new Map(), flash: new Map(), lo: 48, hi: 84, kind: 'xml', cursorPos: 0, bpm: 100, finished: false, fing: {} };
 const store = { get(k, d) { try { const v = localStorage.getItem('kp_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('kp_' + k, JSON.stringify(v)); } catch (e) {} } };
 
 // ---------- audio ----------
-let ac = null;
-function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
-function tone(m, dur = 0.6, vol = 0.18) {
-  const a = audio(); if (!a) return;
+// Sound: 'piano' = recorded grand-piano samples (loaded from jsDelivr, then cached), 'synth' = simple built-in tone, 'off'
+let ac = null, master = null;
+function audio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+    master = ac.createGain(); master.gain.value = 0.9; master.connect(comp); comp.connect(ac.destination); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const SAMPLE_URL = 'https://cdn.jsdelivr.net/npm/tonejs-instrument-piano-mp3@1.1.2/';
+const EN = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+const buffers = new Map(), loading = new Map(), failed = new Map();
+const sampleBase = m => Math.max(24, Math.min(108, Math.round(m / 3) * 3)); // samples on C, D#, F#, A of octaves 1–7 and C8
+function loadSample(b) {
+  if (buffers.has(b)) return Promise.resolve();
+  if (loading.has(b)) return loading.get(b);
+  if (failed.has(b) && Date.now() - failed.get(b) < 30000) return Promise.resolve();
+  const a = audio(); if (!a) return Promise.resolve();
+  const p = fetch(SAMPLE_URL + EN[b % 12] + (Math.floor(b / 12) - 1) + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(ab => a.decodeAudioData(ab)).then(buf => { buffers.set(b, buf); updateSoundInfo(); })
+    .catch(() => { loading.delete(b); failed.set(b, Date.now()); });
+  loading.set(b, p); return p;
+}
+function preloadRange(lo, hi) {
+  if (store.get('sound', 'piano') !== 'piano') return;
+  const want = new Set(); for (let m = lo; m <= hi; m++) want.add(sampleBase(m));
+  [...want].sort((x, y) => Math.abs(x - 64) - Math.abs(y - 64)).reduce((pr, b) => pr.then(() => loadSample(b)), Promise.resolve());
+}
+function synth(a, m, dur, vol) {
   const f = 440 * Math.pow(2, (m - 69) / 12), t = a.currentTime, g = a.createGain();
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.3, dur) + 0.6);
-  g.connect(a.destination);
+  g.connect(master || a.destination);
   [[1, 'triangle', 1], [2, 'sine', 0.35], [3, 'sine', 0.12]].forEach(([h, ty, v]) => {
     const o = a.createOscillator(), og = a.createGain(); o.type = ty; o.frequency.value = f * h; og.gain.value = v;
     o.connect(og); og.connect(g); o.start(t); o.stop(t + Math.max(0.3, dur) + 0.7);
   });
+}
+function tone(m, dur = 0.6, vol = 0.18) {
+  const mode = store.get('sound', 'piano'); if (mode === 'off') return;
+  const a = audio(); if (!a) return;
+  if (mode === 'piano') {
+    const b = sampleBase(m), buf = buffers.get(b);
+    if (buf) {
+      const t = a.currentTime, src = a.createBufferSource(), g = a.createGain(), len = Math.max(0.25, dur);
+      src.buffer = buf; src.playbackRate.value = Math.pow(2, (m - b) / 12);
+      g.gain.setValueAtTime(Math.min(1, vol * 4.2), t);
+      g.gain.setTargetAtTime(0, t + len, 0.12);      // damper falls when the note ends
+      src.connect(g); g.connect(master); src.start(t); src.stop(t + len + 1);
+      return;
+    }
+    loadSample(b);                                    // not loaded yet: simple tone this once
+  }
+  synth(a, m, dur, vol);
+}
+function updateSoundInfo() {
+  const el = $('soundInfo'); if (!el) return;
+  const mode = store.get('sound', 'piano');
+  el.textContent = mode === 'piano' ? (buffers.size ? buffers.size + ' Klavier-Samples geladen.' : 'Klavier-Samples werden beim ersten Ton geladen (Internet nötig, danach offline verfügbar).') : '';
 }
 
 // ---------- sheet (OSMD) ----------
@@ -192,7 +276,7 @@ let osmd = null;
 function makeOsmd() {
   const zoom = store.get(zoomKey(), zoomDef());
   osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay($('sheet'), { autoResize: false, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false, drawCredits: false,
-    drawPartNames: false, followCursor: false, cursorsOptions: [{ type: 0, color: '#3fb6ff', alpha: 0.55, follow: false }] });
+    drawPartNames: false, drawFingerings: false, followCursor: false, cursorsOptions: [{ type: 0, color: '#3fb6ff', alpha: 0.55, follow: false }] });
   osmd.zoom = zoom;
   try { osmd.EngravingRules.PageTopMargin = 2; osmd.EngravingRules.PageBottomMargin = 2; } catch (e) {}
 }
@@ -215,7 +299,8 @@ function buildStepsFromSheet() {
         if (n.NoteTie && n.NoteTie.Notes) len = n.NoteTie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
         const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet;
         const m = n.halfTone + 12;
-        const ex = notes.find(x => x.m === m); if (ex) ex.srcs.push(n); else notes.push({ m, d: Math.max(0.08, len * spw), h: staff === 0 ? 'R' : 'L', srcs: [n] });
+        const ff = n.Fingering && parseInt(n.Fingering.value, 10), fFile = ff >= 1 && ff <= 5 ? ff : 0;
+        const ex = notes.find(x => x.m === m); if (ex) { ex.srcs.push(n); if (!ex.fFile) ex.fFile = fFile; } else notes.push({ m, d: Math.max(0.08, len * spw), h: staff === 0 ? 'R' : 'L', srcs: [n], fFile });
       }
     }
     steps.push({ t, notes, hit: new Set(), done: false });
@@ -279,8 +364,10 @@ function setup(steps, measures, title) {
     while (isBlack(lo) || (lo % 12 !== 0 && lo % 12 !== 5)) lo--;
     while (isBlack(hi) || (hi % 12 !== 4 && hi % 12 !== 11)) hi++;
     S.lo = Math.max(21, lo); S.hi = Math.min(108, hi);
+    try { if (ac) preloadRange(Math.min(...ms), Math.max(...ms)); } catch (e) {}
   }
   restart();
+  requestAnimationFrame(drawFingerOverlay);
   setMsg(steps.length ? 'Bereit. Drück „Start“ oder spiel einfach los.' : 'In dieser Datei wurden keine Noten gefunden.');
   sizeCanvases();
 }
@@ -462,7 +549,7 @@ function drawFall() {
       fx.globalAlpha = active ? 1 : 0.28;
       fx.fillStyle = col; rr(fx, p.x + 1.5 * dpr, y, p.w - 3 * dpr, h, 5 * dpr); fx.fill();
       if (s === cur && active && !s.hit.has(n.m)) { fx.strokeStyle = '#fff'; fx.lineWidth = 2 * dpr; fx.stroke(); }
-      if (p.w > 16 * dpr && h > 16 * dpr) { fx.fillStyle = 'rgba(0,0,0,.55)'; fx.font = `600 ${Math.min(13, p.w / dpr * 0.5) * dpr}px Figtree,sans-serif`; fx.textAlign = 'center'; fx.fillText(NAMES[n.m % 12], p.x + p.w / 2, y + h - 5 * dpr); }
+      if (p.w > 16 * dpr && h > 16 * dpr) { fx.fillStyle = 'rgba(0,0,0,.55)'; fx.font = `600 ${Math.min(13, p.w / dpr * 0.5) * dpr}px Figtree,sans-serif`; fx.textAlign = 'center'; const fg = showFing() ? fingerOf(k, n) : null; fx.fillText(fg ? String(fg.f) : NAMES[n.m % 12], p.x + p.w / 2, y + h - 5 * dpr); }
     }
   }
   fx.globalAlpha = 1;
@@ -471,7 +558,8 @@ function drawKeys() {
   if (!kx) return;
   const W = keys.width, H = keys.height, P = layout(W), now = performance.now();
   const cur = S.steps[S.i], want = new Map();
-  if (cur && (S.mode === 'wait' || S.playing)) reqNotes(cur).forEach(n => { if (!cur.hit.has(n.m)) want.set(n.m, n.h); });
+  const wantF = new Map();
+  if (cur && (S.mode === 'wait' || S.playing)) reqNotes(cur).forEach(n => { if (!cur.hit.has(n.m)) { want.set(n.m, n.h); const fg = showFing() ? fingerOf(S.i, n) : null; if (fg) wantF.set(n.m, fg.f); } });
   kx.clearRect(0, 0, W, H);
   const state = m => { const f = S.flash.get(m); if (f && now - f < 450) return 'bad'; return S.pressed.get(m); };
   const fillFor = (m, base) => { const st = state(m); if (st === 'ok') return '#35d07f'; if (st === 'bad') return '#ff4d5e'; if (st === 'neutral') return '#8fa3bf';
@@ -482,6 +570,10 @@ function drawKeys() {
     if (m % 12 === 0 && p.w > 12 * dpr) { kx.fillStyle = '#6b7280'; kx.font = `600 ${Math.min(12, p.w / dpr * 0.45) * dpr}px Figtree,sans-serif`; kx.textAlign = 'center'; kx.fillText(noteName(m), p.x + p.w / 2, H - 9 * dpr); } }
   for (let m = S.lo; m <= S.hi; m++) { const p = P[m]; if (!p || !p.b) continue;
     kx.fillStyle = fillFor(m, true); rr(kx, p.x, 0, p.w, H * 0.62, 3 * dpr); kx.fill(); }
+  if (S.mode !== 'listen') for (const [m, f] of wantF) { const p = P[m]; if (!p) continue;
+    const r = Math.min(p.w * (p.b ? 0.48 : 0.36), 16 * dpr), cx = p.x + p.w / 2, cy = p.b ? H * 0.62 - r - 4 * dpr : H * 0.8;
+    kx.fillStyle = want.get(m) === 'R' ? '#0d5f93' : '#8a4609'; kx.beginPath(); kx.arc(cx, cy, r, 0, Math.PI * 2); kx.fill();
+    kx.fillStyle = '#fff'; kx.font = `800 ${r * 1.25}px Figtree,sans-serif`; kx.textAlign = 'center'; kx.textBaseline = 'middle'; kx.fillText(String(f), cx, cy + r * 0.05); kx.textBaseline = 'alphabetic'; }
 }
 
 // ---------- on-screen & computer keyboard ----------
@@ -526,9 +618,11 @@ async function initMidi() {
   try { midiAccess = await navigator.requestMIDIAccess(); midiAccess.onstatechange = bindInputs; bindInputs(); }
   catch (e) { setMidi(false, 'MIDI blockiert'); $('midiDetail').textContent = 'Der MIDI-Zugriff wurde abgelehnt oder ist hier gesperrt (' + (e && e.name || e) + '). In Chrome über das Schloss-Symbol in der Adresszeile erlauben.'; }
 }
-$('midiPill').onclick = () => $('midiDlg').showModal();
+$('midiPill').onclick = () => { updateSoundInfo(); $('midiDlg').showModal(); };
 $('midiClose').onclick = () => $('midiDlg').close();
 $('midiRetry').onclick = () => initMidi();
+$('soundSel').value = store.get('sound', 'piano');
+$('soundSel').onchange = e => { store.set('sound', e.target.value); audio(); if (e.target.value === 'piano' && S.steps.length) { const ms = S.steps.flatMap(s => s.notes.map(n => n.m)); preloadRange(Math.min(...ms), Math.max(...ms)); } updateSoundInfo(); };
 $('midiSel').onchange = e => { store.set('midiIn', e.target.value); bindInputs(); };
 
 // ---------- controls ----------
@@ -556,7 +650,7 @@ const zoomKey = () => document.body.classList.contains('focus') ? 'zoomF' : 'zoo
 const zoomDef = () => document.body.classList.contains('focus') ? (innerWidth < 700 ? 0.8 : 1.2) : (innerWidth < 700 ? 0.6 : 0.85);
 const zoomBy = f => { if (!osmd || S.kind !== 'xml') return; osmd.zoom = Math.max(0.35, Math.min(2.5, osmd.zoom * f)); store.set(zoomKey(), osmd.zoom); rerender(); };
 const applyZoom = () => { if (!osmd || S.kind !== 'xml' || !osmd.Sheet) return; osmd.zoom = store.get(zoomKey(), zoomDef()); rerender(); };
-function rerender() { const k = S.cursorPos; osmd.render(); osmd.cursor.reset(); S.cursorPos = 0; osmd.cursor.show(); moveCursor(k); recolorAll(); }
+function rerender() { const k = S.cursorPos; osmd.render(); osmd.cursor.reset(); S.cursorPos = 0; osmd.cursor.show(); moveCursor(k); recolorAll(); drawFingerOverlay(); }
 let rsT = 0, lastW = 0;
 new ResizeObserver(() => { const w = $('sheetWrap').clientWidth; if (w === lastW) return; lastW = w; clearTimeout(rsT); rsT = setTimeout(() => { if (osmd && S.kind === 'xml' && osmd.Sheet) rerender(); }, 350); }).observe($('sheetWrap'));
 $('zIn').onclick = () => zoomBy(1.15); $('zOut').onclick = () => zoomBy(1 / 1.15);
@@ -582,6 +676,167 @@ function demoXml() {
   });
   return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><work><work-title>Ode an die Freude (Beispiel)</work-title></work><identification><creator type="composer">L. v. Beethoven</creator></identification><part-list><score-part id="P1"><part-name>Klavier</part-name></score-part></part-list><part id="P1">${body}</part></score-partwise>`;
 }
+
+// ---------- fingerings ----------
+// priority: own (m) > from the file (f) > suggestion (a)
+const showFing = () => store.get('showFing', true);
+function fingerOf(k, n) {
+  const e = S.fing[k + ':' + n.m];
+  if (e && e.s === 'm') return e;
+  if (n.fFile) return { f: n.fFile, s: 'f' };
+  return e || null;
+}
+function saveFing() { if (!curRec) return; curRec.fing = S.fing; DB.put(curRec).catch(() => {}); }
+
+// Comfortable spans in semitones for right-hand finger pairs (after Parncutt et al. 1997):
+// [minPractical, minComfortable, minRelaxed, maxRelaxed, maxComfortable, maxPractical]
+const SPAN = { '1-2': [-5, -3, 1, 5, 8, 10], '1-3': [-4, -2, 3, 7, 10, 12], '1-4': [-3, -1, 5, 9, 12, 14], '1-5': [-1, 1, 7, 10, 13, 15],
+  '2-3': [1, 1, 1, 2, 3, 5], '2-4': [1, 1, 3, 4, 5, 7], '2-5': [2, 2, 5, 6, 8, 10], '3-4': [1, 1, 1, 2, 2, 4], '3-5': [1, 1, 3, 4, 5, 7], '4-5': [1, 1, 1, 2, 3, 5] };
+function pairCost(f1, a, f2, b, hand) {
+  let d = b - a; if (hand === 'L') d = -d;
+  if (f1 === f2) return a === b ? 0 : 6 + Math.abs(d);
+  if (a === b) return 1.5;
+  if (f1 > f2) { [f1, f2] = [f2, f1]; d = -d; }
+  const [p0, c0, r0, r1, c1, p1] = SPAN[f1 + '-' + f2], w = f1 === 1 ? 2 : 1;
+  let c = 0;
+  if (d < c0) c += 2 * (c0 - d); if (d > c1) c += 2 * (d - c1);
+  if (d < r0) c += w * (r0 - d); if (d > r1) c += w * (d - r1);
+  if (d < p0) c += 10 * (p0 - d); if (d > p1) c += 10 * (d - p1);
+  if (d < 0) c += 1.5;                       // thumb passes under / finger crosses over
+  if ((f1 === 3 && f2 === 4) || (f1 === 4 && f2 === 5)) c += 0.25; // weak fingers
+  return c;
+}
+function combos(c, hand) { // finger tuples for c notes sorted low -> high
+  const out = [], rec = (start, acc) => { if (acc.length === c) { out.push(hand === 'R' ? acc.slice() : acc.slice().reverse()); return; }
+    for (let f = start; f <= 5; f++) { acc.push(f); rec(f + 1, acc); acc.pop(); } };
+  rec(1, []); return out;
+}
+function autoFinger() {
+  for (const key of Object.keys(S.fing)) if (S.fing[key].s === 'a') delete S.fing[key];
+  for (const hand of ['R', 'L']) {
+    const ev = [];
+    S.steps.forEach((s, k) => { const ns = s.notes.filter(n => n.h === hand).sort((x, y) => x.m - y.m); if (ns.length && ns.length <= 5) ev.push({ k, t: s.t, ns, end: s.t + Math.max(...ns.map(n => n.d)) }); });
+    if (!ev.length) continue;
+    const states = ev.map(e => {
+      const fixed = e.ns.map(n => { const g = fingerOf(e.k, n); return g && g.s !== 'a' ? g.f : 0; });
+      let st = combos(e.ns.length, hand).filter(fs => fs.every((f, i) => !fixed[i] || fixed[i] === f));
+      if (!st.length) st = [e.ns.map((n, i) => fixed[i] || 1)];
+      return st.map(fs => { let c = 0;
+        e.ns.forEach((n, i) => { if (isBlack(n.m) && fs[i] === 1) c += 1; if (isBlack(n.m) && fs[i] === 5) c += 0.5; });
+        for (let i = 1; i < fs.length; i++) c += 0.5 * pairCost(fs[i - 1], e.ns[i - 1].m, fs[i], e.ns[i].m, hand);
+        return { fs, c }; });
+    });
+    let prev = states[0].map(x => ({ cost: x.c, back: -1 }));
+    const backs = [prev];
+    for (let j = 1; j < ev.length; j++) {
+      const A = ev[j - 1], B = ev[j], gap = B.t - A.end, w = gap > 0.6 ? 0.25 : gap > 0.25 ? 0.6 : 1;
+      const cur = states[j].map(sb => {
+        let best = Infinity, bi = 0;
+        states[j - 1].forEach((sa, ia) => {
+          let tc = 0;
+          for (let x = 0; x < A.ns.length; x++) for (let y = 0; y < B.ns.length; y++) tc += pairCost(sa.fs[x], A.ns[x].m, sb.fs[y], B.ns[y].m, hand);
+          const v = prev[ia].cost + w * tc / (A.ns.length * B.ns.length);
+          if (v < best) { best = v; bi = ia; }
+        });
+        return { cost: best + sb.c, back: bi };
+      });
+      backs.push(cur); prev = cur;
+    }
+    let idx = 0; prev.forEach((x, i) => { if (x.cost < prev[idx].cost) idx = i; });
+    for (let j = ev.length - 1; j >= 0; j--) {
+      const fs = states[j][idx].fs;
+      ev[j].ns.forEach((n, i) => { const key = ev[j].k + ':' + n.m; if (!S.fing[key] && !n.fFile) S.fing[key] = { f: fs[i], s: 'a' }; });
+      idx = backs[j][idx].back;
+    }
+  }
+  saveFing();
+}
+
+let fingPos = [];
+function noteheadRect(src) {
+  try { const g = osmd.EngravingRules.GNote(src); if (!g) return null;
+    const h = g.getNoteheadSVGs && g.getNoteheadSVGs(); const el = (h && h[0]) || g.getSVGGElement(); return el ? el.getBoundingClientRect() : null; } catch (e) { return null; }
+}
+function drawFingerOverlay() {
+  const L = $('fingLayer'); fingPos = [];
+  if (S.kind !== 'xml' || !osmd || !osmd.Sheet || !S.steps.length) { L.innerHTML = ''; return; }
+  const wrap = $('sheetWrap'), wr = wrap.getBoundingClientRect(), html = [], show = showFing();
+  S.steps.forEach((s, k) => {
+    for (const n of s.notes) {
+      const r = n.srcs && noteheadRect(n.srcs[0]); if (!r || !r.width) continue;
+      const x = r.left - wr.left + wrap.scrollLeft + r.width / 2, y = r.top - wr.top + wrap.scrollTop + r.height / 2;
+      fingPos.push({ k, n, x, y, h: r.height });
+      const fg = show ? fingerOf(k, n) : null; if (!fg) continue;
+      const chord = s.notes.filter(o => o.h === n.h).length > 1;
+      const cls = fg.s + (chord ? ' left' : n.h === 'L' ? ' below' : '');
+      const px = chord ? x - r.width / 2 - 2 : n.h === 'R' ? x - r.width * 0.3 : x, py = chord ? y : n.h === 'L' ? y + r.height / 2 + 3 : y - r.height / 2 - 3;
+      html.push(`<span class="${cls}" style="left:${px.toFixed(1)}px;top:${py.toFixed(1)}px">${fg.f}</span>`);
+    }
+  });
+  if (editSel) { const p = fingPos.find(q => q.k === editSel.k && q.n.m === editSel.m); if (p) html.push(`<i class="sel" style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px"></i>`); }
+  L.innerHTML = html.join('');
+}
+
+// quick manual entry
+let editSel = null;
+function enterEdit() {
+  if (S.kind !== 'xml') { setMsg('Selbst eintragen geht bei MusicXML-Stücken (mit Notenblatt).', 'bad'); return; }
+  if ($('main').dataset.view === 'fall') setView('both');
+  store.set('showFing', true); $('fShow').checked = true;
+  document.body.classList.add('editing'); editSel = null; drawFingerOverlay();
+  $('feditHint').textContent = 'Note im Notenblatt antippen, dann Finger wählen';
+}
+function exitEdit() { document.body.classList.remove('editing'); editSel = null; if (S.kind === 'xml') drawFingerOverlay(); }
+function selectNote(p) {
+  editSel = { k: p.k, m: p.n.m, h: p.n.h }; drawFingerOverlay();
+  const fg = fingerOf(p.k, p.n);
+  $('feditHint').textContent = noteName(p.n.m) + (p.n.h === 'R' ? ' (rechts)' : ' (links)') + (fg ? ' – jetzt ' + fg.f : '') + ': Finger wählen';
+}
+function setEditFinger(f) {
+  if (!editSel) return;
+  const key = editSel.k + ':' + editSel.m;
+  if (f) S.fing[key] = { f, s: 'm' }; else delete S.fing[key];
+  // suggestions adapt to what you entered
+  if (Object.values(S.fing).some(e => e.s === 'a')) autoFinger(); else saveFing();
+  // jump to the next note of the same hand: same step higher (R) / lower (L), else the next step
+  const order = fingPos.filter(q => q.n.h === editSel.h).sort((a, b) => a.k - b.k || (editSel.h === 'R' ? a.n.m - b.n.m : b.n.m - a.n.m));
+  const i = order.findIndex(q => q.k === editSel.k && q.n.m === editSel.m);
+  const nx = order[i + 1];
+  if (nx) { selectNote(nx); const wrap = $('sheetWrap'); if (nx.y > wrap.scrollTop + wrap.clientHeight - 120) wrap.scrollTo({ top: nx.y - wrap.clientHeight * 0.3, behavior: 'smooth' }); }
+  else { editSel = null; drawFingerOverlay(); $('feditHint').textContent = 'Ende erreicht – fertig!'; }
+}
+$('sheetWrap').addEventListener('pointerdown', e => {
+  if (!document.body.classList.contains('editing') || e.target.closest('.zoom')) return;
+  const wrap = $('sheetWrap'), wr = wrap.getBoundingClientRect(), x = e.clientX - wr.left + wrap.scrollLeft, y = e.clientY - wr.top + wrap.scrollTop;
+  let best = null, bd = 40 * 40;
+  for (const p of fingPos) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = p; } }
+  if (best) selectNote(best);
+});
+$('fedit').onclick = e => { const b = e.target.closest('button[data-f]'); if (b) setEditFinger(+b.dataset.f); };
+$('feditDone').onclick = () => { exitEdit(); setMsg('Fingersätze gespeichert.', 'ok'); };
+addEventListener('keydown', e => {
+  if (!document.body.classList.contains('editing') || document.querySelector('dialog[open]')) return;
+  if (/^[1-5]$/.test(e.key)) { e.preventDefault(); setEditFinger(+e.key); }
+  else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { e.preventDefault(); setEditFinger(0); }
+  else if (e.key === 'Escape') exitEdit();
+});
+
+// finger dialog
+function fingStats() {
+  let tot = 0, f = 0, m = 0, a = 0;
+  S.steps.forEach((s, k) => s.notes.forEach(n => { tot++; const g = fingerOf(k, n); if (!g) return; if (g.s === 'f') f++; else if (g.s === 'm') m++; else a++; }));
+  $('fingInfo').textContent = tot ? `${tot} Noten: ${f} aus der Datei, ${m} eigene, ${a} Vorschläge, ${tot - f - m - a} ohne Fingersatz.` : '';
+}
+$('fingBtn').onclick = () => { $('fShow').checked = showFing(); $('fAutoNew').checked = store.get('autoNew', true); fingStats(); $('fingDlg').showModal(); };
+$('fingClose').onclick = () => $('fingDlg').close();
+$('fShow').onchange = e => { store.set('showFing', e.target.checked); drawFingerOverlay(); };
+$('fAutoNew').onchange = e => store.set('autoNew', e.target.checked);
+$('fAuto').onclick = () => { if (!S.steps.length) return; store.set('showFing', true); $('fShow').checked = true; autoFinger(); drawFingerOverlay(); fingStats(); };
+$('fClrAuto').onclick = () => { for (const k of Object.keys(S.fing)) if (S.fing[k].s === 'a') delete S.fing[k]; saveFing(); drawFingerOverlay(); fingStats(); };
+$('fClrMan').onclick = e => { const b = e.currentTarget;
+  if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Wirklich alle eigenen entfernen?'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Eigene Fingersätze entfernen'; }, 3000); return; }
+  for (const k of Object.keys(S.fing)) if (S.fing[k].s === 'm') delete S.fing[k]; saveFing(); drawFingerOverlay(); fingStats(); };
+$('fEdit').onclick = () => { $('fingDlg').close(); enterEdit(); };
 
 // ---------- focus / fullscreen ----------
 function enterFocus() {
@@ -643,10 +898,11 @@ async function addFiles(files) {
 }
 let curRec = null;
 async function openSong(rec) {
-  curRec = rec; store.set('lastId', rec.id);
+  curRec = rec; store.set('lastId', rec.id); S.fing = Object.assign({}, rec.fing || {}); exitEdit();
   try { await loadData(rec.kind, rec.data, rec.title); }
   catch (err) { console.error(err); setMsg('„' + rec.title + '“ konnte nicht gelesen werden: ' + (err && err.message || err), 'bad'); return; }
   if (S.kind === 'xml' && osmd && osmd.Sheet) { const t = (osmd.Sheet.TitleString || '').trim(); if (t && t !== rec.title && rec.kind !== 'demo') { rec.title = t; $('title').textContent = t; } }
+  if (!rec.fing && store.get('autoNew', true) && S.steps.length) { autoFinger(); rec.fing = S.fing; drawFingerOverlay(); }
   rec.played = Date.now(); DB.put(rec).catch(() => {});
 }
 async function saveResult(acc) {
@@ -719,6 +975,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 
+addEventListener('pointerdown', function first() { removeEventListener('pointerdown', first, true); audio(); if (S.steps.length) { const ms = S.steps.flatMap(s => s.notes.map(n => n.m)); preloadRange(Math.min(...ms), Math.max(...ms)); } }, true);
 // ---------- start ----------
 sizeCanvases();
 requestAnimationFrame(tick);
@@ -741,7 +998,7 @@ initMidi();
   if (last) await openSong(last);
   if (shared) renderLib();
 })();
-window.__S = S; window.__noteOn = noteOn; window.__demo = demoXml;
+window.__S = S; window.__noteOn = noteOn; window.__demo = demoXml; window.__fp = () => fingPos; window.__buf = () => buffers.size; window.__tone = tone;
 }
 </script>
 </body>
