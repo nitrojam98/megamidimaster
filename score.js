@@ -37,6 +37,34 @@ function chordText(cc) {
     return t;
   } catch (e) { return ''; }
 }
+/**
+ * Gradual tempo changes (rit., rall., accel. …): returns a function giving the tempo factor at a score position
+ * (whole notes, source timestamps). A slow-down eases to 65 % over two bars, a speed-up to 120 %; "a tempo",
+ * "Tempo I" or a new metronome mark go back to the written tempo.
+ */
+const SLOWER = /rit|rall|allarg|calando|smorz|morendo|slentando|ritenuto/i, FASTER = /accel|string|stretto|più mosso|piu mosso|precipit/i;
+function tempoCurve(sheet) {
+  const marks = [];
+  for (const sm of sheet.SourceMeasures) for (const te of sm.TempoExpressions || []) {
+    const x = sm.AbsoluteTimestamp.RealValue + (te.Timestamp ? te.Timestamp.RealValue : 0), span = 2 * (sm.Duration ? sm.Duration.RealValue : 1);
+    const it = te.InstantaneousTempo, ct = te.ContinuousTempo, label = (it && it.Label) || '';
+    let kind = null;
+    if (ct) kind = [5, 6, 7, 8, 9, 10, 11, 12].includes(ct.TempoType) ? 'slow' : [0, 1, 2, 3, 4, 14].includes(ct.TempoType) ? 'fast' : null;
+    else if (SLOWER.test(label)) kind = 'slow';
+    else if (FASTER.test(label)) kind = 'fast';
+    else if (it && (it.TempoType === 1 || /a tempo|tempo i|primo/i.test(label))) kind = 'reset';
+    if (kind) marks.push({ x, kind, span, end: ct && ct.AbsoluteEndTimestamp ? ct.AbsoluteEndTimestamp.RealValue : null });
+  }
+  marks.sort((a, b) => a.x - b.x);
+  return x => {
+    let m = null; for (const k of marks) { if (k.x <= x + 1e-9) m = k; else break; }
+    if (!m || m.kind === 'reset') return 1;
+    const len = m.end && m.end > m.x ? m.end - m.x : m.span, p = Math.max(0, Math.min(1, (x - m.x) / len));
+    return m.kind === 'slow' ? 1 - 0.35 * p : 1 + 0.2 * p;
+  };
+}
+const ARP_DOWN = new Set([1, 3, 5]);     // OSMD ArpeggioType: brush/roll/rasgueado down = from the top
+
 /** Swing: an eighth on the off-beat moves to the last third of the beat (triplet feel). x = position in the bar, whole notes. */
 const swingShift = x => { const q = x * 4, f = q - Math.floor(q); return Math.abs(f - 0.5) < 1e-6 ? (2 / 3 - 0.5) / 4 : 0; };
 
@@ -53,10 +81,11 @@ function buildStepsFromSheet() {
   let bpm = sheet.DefaultStartTempoInBpm || 100; S.bpm = bpm;
   const steps = [], measures = [], bars = [], firstK = new Map();
   let lastM = -1, lastSrc = -1, lastTe = 0, t = 0, hold = 0, guard = 0;
+  const mult = tempoCurve(sheet);
   while (!it.EndReached && guard++ < 50000) {
     const en = it.CurrentEnrolledTimestamp, src = it.currentTimeStamp.RealValue;
     const te = en ? en.RealValue : src;
-    t += (te - lastTe) * 240 / bpm; lastTe = te;          // 240 = seconds per whole note at 1 bpm (quarter beats)
+    t += (te - lastTe) * 240 / (bpm * mult(Math.max(0, lastSrc))); lastTe = te;   // 240 = seconds per whole note at 1 bpm (quarter beats)
     const b = it.CurrentBpm; if (b > 0 && b < 1000) bpm = b; // a tempo change counts from here on
     const k = steps.length, jump = src < lastSrc - 1e-9; lastSrc = src;
     const mi = it.CurrentMeasureIndex, sm = sheet.SourceMeasures[mi];
@@ -79,6 +108,9 @@ function buildStepsFromSheet() {
         continue;
       }
       const arts = (ve.Articulations || []).map(a => a.articulationEnum);
+      // rolled chord (wavy line): order of the notes, bottom-up unless it is marked downwards
+      const arp = ve.Arpeggio && ve.Arpeggio.notes && ve.Arpeggio.notes.length > 1
+        ? ve.Arpeggio.notes.map(x => x.halfTone + 12).sort((a, b2) => ARP_DOWN.has(ve.Arpeggio.type) ? b2 - a : a - b2) : null;
       const short = arts.some(a => ART_SHORT.has(a)), accent = arts.some(a => ART_ACCENT.has(a));
       if (arts.some(a => ART_FERMATA.has(a))) fermata = true;
       for (const n of ve.Notes) {
@@ -88,11 +120,11 @@ function buildStepsFromSheet() {
         if (n.NoteTie && n.NoteTie.Notes) len = n.NoteTie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
         const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet, m = n.halfTone + 12;
         const ff = n.Fingering && parseInt(n.Fingering.value, 10), fFile = ff >= 1 && ff <= 5 ? ff : 0;
-        const d = Math.max(0.08, (len + (swing ? swingShift(inBar + len) - sh : 0)) * 240 / bpm);
+        const d = Math.max(0.08, (len + (swing ? swingShift(inBar + len) - sh : 0)) * 240 / (bpm * mult(src)));
         if (!firstK.has(n)) firstK.set(n, k);
         const ex = notes.find(x => x.m === m);
         if (ex) { ex.srcs.push(n); if (!ex.fFile) ex.fFile = fFile; }
-        else notes.push({ m, d, h: staff === 0 ? 'R' : 'L', srcs: [n], fFile, k0: firstK.get(n), short, accent });
+        else notes.push({ m, d, h: staff === 0 ? 'R' : 'L', srcs: [n], fFile, k0: firstK.get(n), short, accent, arp: arp ? Math.max(0, arp.indexOf(m)) : 0 });
       }
     }
     const tt = t + hold + sh * 240 / bpm;

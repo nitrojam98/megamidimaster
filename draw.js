@@ -1,6 +1,6 @@
 // draw.js – the falling notes and the keyboard (two canvases).
 import { $, S, NAMES, isBlack, noteName } from './core.js';
-import { reqNotes } from './practice.js';
+import { reqNotes, ARP_GAP } from './practice.js';
 import { fingerOf, showFing } from './fingering.js';
 import { chordsOn } from './chords.js';
 
@@ -69,7 +69,8 @@ function drawFall() {
     });
     for (const n of s.notes) {
       const p = P[n.m]; if (!p) continue;
-      const h = Math.max(6 * dpr, n.d * pps - 3 * dpr), y = y0 - h;
+      const roll = (n.arp || 0) * ARP_GAP * S.tempo * pps;          // rolled chord: each note starts a little later
+      const h = Math.max(6 * dpr, n.d * pps - 3 * dpr - roll), y = y0 - roll - h;
       if (y > H) continue;
       const inLoop = !S.loop.on || (k >= S.loop.a && k <= S.loop.b);
       const active = inLoop && (S.hand === 'both' || n.h === S.hand);

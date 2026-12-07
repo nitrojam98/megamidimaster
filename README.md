@@ -34,7 +34,7 @@ auf GitHub Pages, auch offline.
 * Beim Abspielen gibt `practice.js` die Noten mit 0,25 s Vorlauf an die Audio-Uhr (`audio.js`).
   Die Anzeige folgt der Zeit, die gerade *hörbar* ist (Android hat 50–300 ms Ausgabeverzögerung).
 * **Wiedergabe-Details** (`score.js`): Vorschlagsnoten (`s.graces`) kurz vor dem Schlag, Staccato kürzer, Akzente lauter,
-  Fermaten etwas gehalten, Swing-Achtel (Off-Beat-Achtel auf das letzte Triolen-Drittel) bei „Swing“/„Shuffle“ in den Noten.
+  Fermaten etwas gehalten, Arpeggien (Wellenlinie) gebrochen von unten (bzw. oben), rit./rall. bremsen über zwei Takte auf 65 %, accel. beschleunigt, Swing-Achtel (Off-Beat-Achtel auf das letzte Triolen-Drittel) bei „Swing“/„Shuffle“ in den Noten.
 * **Loop:** `S.loop` hält die Takte von–bis und die Schritt-Indizes `a..b` des ersten Durchgangs. Am Ende des
   Abschnitts zählt `passDone()` den Durchgang und springt zurück (im Tempo mit einem Takt Einzählen).
   Der Abschnitt wird pro Stück in der Bibliothek gemerkt (`rec.loop`).

@@ -92,10 +92,12 @@ function schedule() {
 setInterval(schedule, 30);
 
 const GRACE = 0.065;   // seconds per grace note, played just before the beat
+export const ARP_GAP = 0.06;   // seconds between the notes of a rolled chord (starts on the beat)
 /** Play notes of one step with their articulation (staccato short, accents louder) and grace notes in front. */
 function playStep(s, notes, graces, vol, when) {
   graces.forEach((g, i) => tone(g.m, GRACE * 1.3, vol * 0.8, when - (graces.length - i) * GRACE));
-  for (const n of notes) tone(n.m, (n.short ? Math.min(n.d, 0.5) * 0.45 : n.d) / S.tempo, vol * (n.accent ? 1.35 : 1), when);
+  const t0 = when || now();
+  for (const n of notes) tone(n.m, (n.short ? Math.min(n.d, 0.5) * 0.45 : n.d) / S.tempo - (n.arp || 0) * ARP_GAP, vol * (n.accent ? 1.35 : 1), t0 + (n.arp || 0) * ARP_GAP);
 }
 const isGraceNear = (m, from, to) => { for (let k = Math.max(0, from); k <= to && k < S.steps.length; k++) if ((S.steps[k].graces || []).some(g => g.m === m)) return true; return false; };    // keeps the music going even when the screen stutters
 
