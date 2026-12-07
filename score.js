@@ -242,13 +242,23 @@ export function moveCursor(k) {
   while (!c.Iterator.EndReached && te() < target - eps && g++ < 100000) c.Iterator.moveToNextVisibleVoiceEntry(false);
   c.update();
   S.cursorStep = kk;
-  const el = c.cursorElement, wrap = $('sheetWrap');
-  if (el && wrap.clientHeight > 40) {
-    const top = el.offsetTop, h = el.offsetHeight;
-    if (top < wrap.scrollTop + 10 || top + h > wrap.scrollTop + wrap.clientHeight - 10)
-      wrap.scrollTo({ top: Math.max(0, top - wrap.clientHeight * 0.15), behavior: 'smooth' });
-  }
+  followCursor();
   return jumped;
+}
+/**
+ * Keep the line being played at the top of the sheet, so the next line is always visible below it.
+ * Scrolls when the cursor moves to a new line (or out of view) – your own scrolling in between is left alone.
+ */
+let lastLineTop = -1;
+export function followCursor(force = false) {
+  const el = osmd && osmd.cursor && osmd.cursor.cursorElement, wrap = $('sheetWrap');
+  if (!el || wrap.clientHeight < 40) return;
+  const top = el.offsetTop, h = el.offsetHeight, out = top < wrap.scrollTop || top + h > wrap.scrollTop + wrap.clientHeight;
+  if (force || out || Math.abs(top - lastLineTop) > 4) {
+    const want = Math.max(0, top - Math.min(36, wrap.clientHeight * 0.06));
+    if (Math.abs(wrap.scrollTop - want) > 4) wrap.scrollTo({ top: want, behavior: 'smooth' });
+  }
+  lastLineTop = top;
 }
 export function flashCursor() {
   try { const el = osmd && osmd.cursor && osmd.cursor.cursorElement; if (!el) return; el.classList.add('cbad'); setTimeout(() => el.classList.remove('cbad'), 500); } catch (e) {}
@@ -275,7 +285,7 @@ export function rerender() {
   if (!osmd || S.kind !== 'xml' || !osmd.Sheet) return;
   const k = S.cursorStep || 0;
   osmd.render(); osmd.cursor.reset(); osmd.cursor.show(); S.cursorStep = 0;
-  moveCursor(k); recolorAll(); emit('rendered');
+  moveCursor(k); followCursor(true); recolorAll(); emit('rendered');
 }
 export function zoomBy(f) {
   if (!osmd || S.kind !== 'xml') return;
