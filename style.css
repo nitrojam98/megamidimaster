@@ -138,3 +138,15 @@ body.editing #sheetWrap{cursor:crosshair}
 .movelist .btn{text-align:left;min-height:46px}
 .movelist .btn[aria-pressed=true]{border-color:var(--acc);font-weight:600}
 .txt{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--lack);padding:0 12px;font-size:16px;margin-top:8px}
+/* passage loop */
+.num{width:64px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--lack);text-align:center;font-size:16px;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.num::-webkit-inner-spin-button,.num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.btn.icon.sm{min-width:40px;font-size:18px}
+.opt{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
+.opt input{width:20px;height:20px;accent-color:var(--acc)}
+.loopchip{background:#3a2a10;border-color:#ff9a3c;color:#ffd0a3}
+#loopLayer{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2}
+#loopLayer i{position:absolute;background:rgba(255,154,60,.16);border-top:3px solid rgba(255,154,60,.75);border-bottom:3px solid rgba(255,154,60,.75)}
+#loopLayer i.pick{background:rgba(63,182,255,.18);border-color:rgba(63,182,255,.8)}
+body.picking #sheetWrap{cursor:pointer;outline:3px solid #3fb6ff;outline-offset:-3px}
+@media(max-width:700px){#loopLbl{display:none}}

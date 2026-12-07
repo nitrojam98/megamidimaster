@@ -101,7 +101,7 @@ const addReport = (added, problems, how = '') =>
 // ---------- opening ----------
 export let curRec = null;
 export async function openSong(rec) {
-  curRec = rec; store.set('lastId', rec.id); S.fing = Object.assign({}, rec.fing || {});
+  curRec = rec; store.set('lastId', rec.id); S.fing = Object.assign({}, rec.fing || {}); S.loopPref = rec.loop || null;
   try { await loadData(rec.kind, rec.data, rec.title); }
   catch (err) { console.error(err); setMsg('„' + rec.title + '“ konnte nicht gelesen werden: ' + (err && err.message || err), 'bad'); return; }
   if (S.kind === 'xml' && osmd && osmd.Sheet && rec.kind !== 'demo') {
@@ -231,6 +231,7 @@ export function initLibrary() {
   $('impBtn').onclick = () => $('bfile').click();
   $('bfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
   on('fing-changed', () => { if (curRec) { curRec.fing = S.fing; DB.put(curRec).catch(() => {}); } });
+  on('loop-changed', () => { if (curRec && S.steps.length) { curRec.loop = { on: S.loop.on, from: S.loop.from, to: S.loop.to }; DB.put(curRec).catch(() => {}); } });
   on('finished', async acc => {
     if (!curRec || S.mode === 'listen') return;
     curRec.played = Date.now(); if (curRec.best == null || acc > curRec.best) curRec.best = acc;

@@ -35,6 +35,12 @@ function drawFall() {
   for (let m = S.lo; m <= S.hi; m++) if (m % 12 === 0 && P[m]) fx.fillRect(P[m].x, 0, dpr, H);
   fx.strokeStyle = 'rgba(255,255,255,0.10)'; fx.lineWidth = dpr;              // bar lines
   for (const t of S.measures) { const y = yOf(t); if (y < -2 || y > H + 2) continue; fx.beginPath(); fx.moveTo(0, y); fx.lineTo(W, y); fx.stroke(); }
+  if (S.loop.on && S.steps[S.loop.a]) {                                         // the passage being looped
+    const y1 = yOf(S.steps[S.loop.a].t), y2 = yOf(S.loop.end);
+    fx.fillStyle = 'rgba(255,154,60,0.07)'; fx.fillRect(0, y2, W, y1 - y2);
+    fx.fillStyle = '#ff9a3c'; fx.font = `600 ${12 * dpr}px Figtree,sans-serif`; fx.textAlign = 'right';
+    for (const [y, txt] of [[y1, '🔁 Anfang T. ' + S.loop.from], [y2, 'Ende T. ' + S.loop.to]]) { if (y < -2 || y > H + 2) continue; fx.fillRect(0, y - dpr, W, 2 * dpr); fx.fillText(txt, W - 8 * dpr, y - 6 * dpr); }
+  }
   fx.setLineDash([8 * dpr, 6 * dpr]); fx.strokeStyle = '#ff9a3c'; fx.lineWidth = 2 * dpr; fx.fillStyle = '#ff9a3c';   // repeat jumps
   fx.font = `600 ${12 * dpr}px Figtree,sans-serif`; fx.textAlign = 'left';
   for (const st of S.steps) if (st.jump) { const y = yOf(st.t); if (y < -2 || y > H + 2) continue; fx.beginPath(); fx.moveTo(0, y); fx.lineTo(W, y); fx.stroke(); fx.fillText('↩ Wiederholung', 8 * dpr, y - 5 * dpr); }
@@ -47,7 +53,8 @@ function drawFall() {
       const p = P[n.m]; if (!p) continue;
       const h = Math.max(6 * dpr, n.d * pps - 3 * dpr), y = y0 - h;
       if (y > H) continue;
-      const active = S.hand === 'both' || n.h === S.hand;
+      const inLoop = !S.loop.on || (k >= S.loop.a && k <= S.loop.b);
+      const active = inLoop && (S.hand === 'both' || n.h === S.hand);
       fx.globalAlpha = active ? 1 : 0.28;
       fx.fillStyle = s.hit.has(n.m) ? '#35d07f' : n.h === 'R' ? '#3fb6ff' : '#ff9a3c';
       rr(fx, p.x + 1.5 * dpr, y, p.w - 3 * dpr, h, 5 * dpr); fx.fill();

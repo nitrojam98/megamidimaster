@@ -1,5 +1,5 @@
 // MegaMidiMaster – Service Worker: offline use and receiving files via Android "Teilen"
-const CACHE = 'mmm-v6';
+const CACHE = 'mmm-v7';
 const SHELL = ['./', './index.html', './style.css', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   './main.js', './core.js', './audio.js', './score.js', './practice.js', './draw.js', './fingering.js', './library.js', './zip.js', './input.js', './ui.js', './demo.js'];
 

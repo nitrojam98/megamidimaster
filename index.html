@@ -19,6 +19,7 @@
   <input type="file" id="bfile" accept=".json,application/json">
   <button class="btn chip" id="practBtn" aria-expanded="false" aria-controls="popPract"><span id="practLbl">Warten · Beide · 70 %</span> ▾</button>
   <button class="btn" id="viewBtn" aria-expanded="false" aria-controls="popView">⚙<span class="t"> Anzeige</span> ▾</button>
+  <button class="btn chip loopchip" id="loopChip" hidden title="Loop beenden – ganzes Stück">🔁 <span id="loopLbl"></span> ✕</button>
   <button class="btn icon" id="focusBtn" title="Nur Noten im Vollbild" aria-label="Vollbild">⛶</button>
   <button class="btn icon" id="restartBtn" title="Von vorn" aria-label="Von vorn">⟲</button>
   <button class="btn primary" id="playBtn">Start</button>
@@ -27,6 +28,12 @@
 <div class="pop" id="popPract" hidden>
   <div class="prow"><span class="plbl">Modus</span><div class="seg" role="group" aria-label="Modus" id="modeSeg"><button data-v="wait" aria-pressed="true">Warten</button><button data-v="tempo" aria-pressed="false">Im Tempo</button><button data-v="listen" aria-pressed="false">Anhören</button></div></div>
   <div class="prow"><span class="plbl">Hände</span><div class="seg" role="group" aria-label="Hände" id="handSeg"><button data-v="both" aria-pressed="true">Beide</button><button data-v="R" aria-pressed="false">Rechts</button><button data-v="L" aria-pressed="false">Links</button></div></div>
+  <div class="prow"><span class="plbl">Abschnitt</span>
+    <span class="lbl">Takt</span><button class="btn icon sm" id="lpFromDn" aria-label="Anfang früher">−</button><input id="lpFrom" class="num" type="number" inputmode="numeric" min="1" aria-label="erster Takt"><button class="btn icon sm" id="lpFromUp" aria-label="Anfang später">+</button>
+    <span class="lbl">bis</span><button class="btn icon sm" id="lpToDn" aria-label="Ende früher">−</button><input id="lpTo" class="num" type="number" inputmode="numeric" min="1" aria-label="letzter Takt"><button class="btn icon sm" id="lpToUp" aria-label="Ende später">+</button></div>
+  <div class="prow"><span class="plbl"></span><button class="btn" id="lpPick">☝ Im Notenblatt antippen</button><button class="btn primary" id="lpToggle">🔁 Loop starten</button></div>
+  <div class="prow"><span class="plbl"></span><label class="opt"><input type="checkbox" id="lpUp"> Tempo +5 % nach fehlerfreiem Durchgang <span class="lbl">(Im Tempo)</span></label></div>
+  <div class="prow"><span class="plbl">Metronom</span><label class="opt"><input type="checkbox" id="metro"> Klick mitlaufen</label><label class="opt"><input type="checkbox" id="countIn"> 1 Takt einzählen</label></div>
   <div class="prow"><span class="plbl">Tempo</span><button class="btn icon" id="tDown" aria-label="langsamer">−</button><input type="range" id="tempo" min="25" max="150" step="5" value="70" aria-label="Tempo"><button class="btn icon" id="tUp" aria-label="schneller">+</button><b id="tempoVal">70 %</b></div>
 </div>
 <div class="pop" id="popView" hidden>
@@ -37,16 +44,16 @@
   <div class="prow"><button class="btn" id="installBtn" hidden>App installieren</button></div>
 </div>
 <main id="main" data-view="both">
-  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="fingLayer"></div><div id="sheetMsg"></div></div>
+  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="loopLayer"></div><div id="fingLayer"></div><div id="sheetMsg"></div></div>
   <div id="fallWrap"><canvas id="fall"></canvas>
     <div id="msg">Lade Beispielstück …</div>
-    <div class="hud"><div><b id="hHit">0</b><span>Richtig</span></div><div><b id="hErr">0</b><span>Fehler</span></div><div><b id="hAcc">–</b><span>Genauigkeit</span></div></div>
+    <div class="hud"><div><b id="hBar">1</b><span>Takt</span></div><div><b id="hHit">0</b><span>Richtig</span></div><div><b id="hErr">0</b><span>Fehler</span></div><div><b id="hAcc">–</b><span>Genauigkeit</span></div></div>
     <div class="prog"><i id="progBar"></i></div>
   </div>
   <div id="keysWrap"><canvas id="keys"></canvas></div>
 </main>
 
-<div id="fctl"><div id="fstat"><span id="fHit">✓ 0</span><span id="fErr">✗ 0</span></div><button class="btn primary" id="fPlay">Start</button><button class="btn" id="fRestart" aria-label="Von vorn">⟲</button><button class="btn" id="fExit">✕ Vollbild beenden</button></div>
+<div id="fctl"><button class="btn chip loopchip" id="fLoop" hidden>🔁 <span id="fLoopLbl"></span> ✕</button><div id="fstat"><span id="fBar">T. 1</span><span id="fHit">✓ 0</span><span id="fErr">✗ 0</span></div><button class="btn primary" id="fPlay">Start</button><button class="btn" id="fRestart" aria-label="Von vorn">⟲</button><button class="btn" id="fExit">✕ Vollbild beenden</button></div>
 <div id="fmsg" role="status"></div>
 <div id="fedit"><span class="hint" id="feditHint">Note antippen, dann Finger wählen</span><button class="fk" data-f="1">1</button><button class="fk" data-f="2">2</button><button class="fk" data-f="3">3</button><button class="fk" data-f="4">4</button><button class="fk" data-f="5">5</button><button class="btn" data-f="0">Löschen</button><button class="btn primary" id="feditDone">Fertig</button></div>
 <dialog id="fingDlg"><h2>Fingersätze</h2>

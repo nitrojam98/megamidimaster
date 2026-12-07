@@ -14,7 +14,7 @@ auf GitHub Pages, auch offline.
 | `core.js` | gemeinsamer Zustand `S`, Einstellungen `store`, Hilfsfunktionen, Ereignisse `on`/`emit` |
 | `audio.js` | Klavierklang (Samples + Ersatzton), exaktes Timing über die Audio-Uhr |
 | `score.js` | MusicXML/MIDI einlesen → Schritte, Notenblatt (OpenSheetMusicDisplay), blauer Cursor, Zoom |
-| `practice.js` | Modi Warten / Im Tempo / Anhören, Noten prüfen, Punkte, Abspiel-Uhr |
+| `practice.js` | Modi Warten / Im Tempo / Anhören, Noten prüfen, Punkte, Abschnitt-Loop, Metronom/Einzählen, Abspiel-Uhr |
 | `draw.js` | fallende Noten und Tastatur (Canvas) |
 | `fingering.js` | Fingersätze: aus Datei, eigene, automatischer Vorschlag, Schnell-Eingabe |
 | `library.js` | Bibliothek in IndexedDB, Ordner, Dateien/ZIPs hinzufügen, Backup |
@@ -32,8 +32,12 @@ auf GitHub Pages, auch offline.
   Der Cursor wird über `te` ausgerichtet, nicht durch Mitzählen – so kann er nicht davonlaufen.
 * Beim Abspielen gibt `practice.js` die Noten mit 0,25 s Vorlauf an die Audio-Uhr (`audio.js`).
   Die Anzeige folgt der Zeit, die gerade *hörbar* ist (Android hat 50–300 ms Ausgabeverzögerung).
+* **Loop:** `S.loop` hält die Takte von–bis und die Schritt-Indizes `a..b` des ersten Durchgangs. Am Ende des
+  Abschnitts zählt `passDone()` den Durchgang und springt zurück (im Tempo mit einem Takt Einzählen).
+  Der Abschnitt wird pro Stück in der Bibliothek gemerkt (`rec.loop`).
 * Module rufen sich über Ereignisse auf: `loaded` (Stück geladen), `rendered` (Notenblatt neu gezeichnet),
-  `fing-changed` (Fingersätze geändert → speichern), `finished` (Durchgang fertig → Bestwert), `view`.
+  `fing-changed` (Fingersätze geändert → speichern), `loop-changed` (Abschnitt geändert → speichern, anzeigen),
+  `tempo-changed`, `finished` (Durchgang fertig → Bestwert), `view`.
 
 ## Neue Version veröffentlichen
 

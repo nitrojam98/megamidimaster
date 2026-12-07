@@ -86,6 +86,15 @@ export function tone(m, dur = 0.6, vol = 0.18, when = 0) {
   synth(a, m, dur, vol, t);
 }
 
+/** Metronome tick at audio-clock time `when`; the first beat of a bar is higher. */
+export function click(when, accent) {
+  const a = audio(); if (!a) return;
+  const t = Math.max(a.currentTime, when), o = a.createOscillator(), g = a.createGain();
+  o.type = 'square'; o.frequency.value = accent ? 1760 : 1175;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(accent ? 0.22 : 0.14, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.05);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.06); track(o, t);
+}
+
 export function updateSoundInfo() {
   const el = $('soundInfo'); if (!el) return;
   const mode = store.get('sound', 'piano');
