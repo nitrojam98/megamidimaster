@@ -33,27 +33,29 @@
     <span class="lbl">bis</span><button class="btn icon sm" id="lpToDn" aria-label="Ende früher">−</button><input id="lpTo" class="num" type="number" inputmode="numeric" min="1" aria-label="letzter Takt"><button class="btn icon sm" id="lpToUp" aria-label="Ende später">+</button></div>
   <div class="prow"><span class="plbl"></span><button class="btn" id="lpPick">☝ Im Notenblatt antippen</button><button class="btn primary" id="lpToggle">🔁 Loop starten</button></div>
   <div class="prow"><span class="plbl"></span><label class="opt"><input type="checkbox" id="lpUp"> Tempo +5 % nach fehlerfreiem Durchgang <span class="lbl">(Im Tempo)</span></label></div>
+  <div class="prow"><span class="plbl">Swing</span><div class="seg" role="group" aria-label="Swing-Achtel" id="swingSeg"><button data-v="auto" aria-pressed="true">Automatisch</button><button data-v="on" aria-pressed="false">An</button><button data-v="off" aria-pressed="false">Aus</button></div><span class="lbl" id="swingHint"></span></div>
   <div class="prow"><span class="plbl">Metronom</span><label class="opt"><input type="checkbox" id="metro"> Klick mitlaufen</label><label class="opt"><input type="checkbox" id="countIn"> 1 Takt einzählen</label></div>
   <div class="prow"><span class="plbl">Tempo</span><button class="btn icon" id="tDown" aria-label="langsamer">−</button><input type="range" id="tempo" min="25" max="150" step="5" value="70" aria-label="Tempo"><button class="btn icon" id="tUp" aria-label="schneller">+</button><b id="tempoVal">70 %</b></div>
 </div>
 <div class="pop" id="popView" hidden>
   <div class="prow"><span class="plbl">Ansicht</span><div class="seg" role="group" aria-label="Ansicht" id="viewSeg"><button data-v="both" aria-pressed="true">Beides</button><button data-v="sheet" aria-pressed="false">Noten</button><button data-v="fall" aria-pressed="false">Fallend</button></div></div>
   <div class="prow"><span class="plbl">Papier</span><div class="seg" role="group" aria-label="Papierfarbe" id="paperSeg"><button data-v="white" aria-pressed="false"><i class="sw" style="background:#ffffff"></i>Weiß</button><button data-v="ivory" aria-pressed="true"><i class="sw" style="background:#f7f0dc"></i>Elfenbein</button><button data-v="sepia" aria-pressed="false"><i class="sw" style="background:#ecdfc0"></i>Sepia</button></div></div>
+  <div class="prow"><span class="plbl">Akkorde</span><div class="seg" role="group" aria-label="Akkorde anzeigen" id="chordSeg"><button data-v="on" aria-pressed="true">Anzeigen</button><button data-v="off" aria-pressed="false">Aus</button></div><span class="lbl" id="chordHint"></span></div>
   <div class="prow"><span class="plbl">Klang</span><select id="soundSel" aria-label="Klang"><option value="piano">🔊 Flügel</option><option value="synth">🔊 Einfach</option><option value="off">🔇 Aus</option></select></div>
   <div class="prow"><span class="plbl">Finger</span><button class="btn" id="fingBtn">🖐 Fingersätze …</button></div>
   <div class="prow"><button class="btn" id="installBtn" hidden>App installieren</button></div>
 </div>
 <main id="main" data-view="both">
-  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="loopLayer"></div><div id="fingLayer"></div><div id="sheetMsg"></div></div>
+  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="loopLayer"></div><div id="chordLayer"></div><div id="fingLayer"></div><div id="sheetMsg"></div></div>
   <div id="fallWrap"><canvas id="fall"></canvas>
     <div id="msg">Lade Beispielstück …</div>
-    <div class="hud"><div><b id="hBar">1</b><span>Takt</span></div><div><b id="hHit">0</b><span>Richtig</span></div><div><b id="hErr">0</b><span>Fehler</span></div><div><b id="hAcc">–</b><span>Genauigkeit</span></div></div>
+    <div class="hud"><div class="chordcell"><b id="hChord">–</b><span>Akkord</span></div><div><b id="hBar">1</b><span>Takt</span></div><div><b id="hHit">0</b><span>Richtig</span></div><div><b id="hErr">0</b><span>Fehler</span></div><div><b id="hAcc">–</b><span>Genauigkeit</span></div></div>
     <div class="prog"><i id="progBar"></i></div>
   </div>
   <div id="keysWrap"><canvas id="keys"></canvas></div>
 </main>
 
-<div id="fctl"><button class="btn chip loopchip" id="fLoop" hidden>🔁 <span id="fLoopLbl"></span> ✕</button><div id="fstat"><span id="fBar">T. 1</span><span id="fHit">✓ 0</span><span id="fErr">✗ 0</span></div><button class="btn primary" id="fPlay">Start</button><button class="btn" id="fRestart" aria-label="Von vorn">⟲</button><button class="btn" id="fExit">✕ Vollbild beenden</button></div>
+<div id="fctl"><button class="btn chip loopchip" id="fLoop" hidden>🔁 <span id="fLoopLbl"></span> ✕</button><div id="fstat"><b id="fChord" class="chordcell">–</b><span id="fBar">T. 1</span><span id="fHit">✓ 0</span><span id="fErr">✗ 0</span></div><button class="btn primary" id="fPlay">Start</button><button class="btn" id="fRestart" aria-label="Von vorn">⟲</button><button class="btn" id="fExit">✕ Vollbild beenden</button></div>
 <div id="fmsg" role="status"></div>
 <div id="fedit"><span class="hint" id="feditHint">Note antippen, dann Finger wählen</span><button class="fk" data-f="1">1</button><button class="fk" data-f="2">2</button><button class="fk" data-f="3">3</button><button class="fk" data-f="4">4</button><button class="fk" data-f="5">5</button><button class="btn" data-f="0">Löschen</button><button class="btn primary" id="feditDone">Fertig</button></div>
 <dialog id="fingDlg"><h2>Fingersätze</h2>

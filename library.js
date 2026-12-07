@@ -230,6 +230,7 @@ export function initLibrary() {
   $('expBtn').onclick = exportBackup;
   $('impBtn').onclick = () => $('bfile').click();
   $('bfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
+  on('reload', () => { if (curRec) openSong(curRec); });
   on('fing-changed', () => { if (curRec) { curRec.fing = S.fing; DB.put(curRec).catch(() => {}); } });
   on('loop-changed', () => { if (curRec && S.steps.length) { curRec.loop = { on: S.loop.on, from: S.loop.from, to: S.loop.to }; DB.put(curRec).catch(() => {}); } });
   on('finished', async acc => {

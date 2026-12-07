@@ -1,7 +1,7 @@
 // fingering.js – finger numbers: from the file, your own, or suggested by the app.
 // Priority: own (s:'m') > from the file (s:'f') > suggestion (s:'a'). Stored per piece in S.fing as "step:midi" → { f, s }.
 import { $, S, store, emit, on, isBlack, noteName, setMsg, armed } from './core.js';
-import { osmd } from './score.js';
+import { osmd, noteheadRect } from './score.js';
 
 export const showFing = () => store.get('showFing', true);
 // a repeated note uses the key of its first pass, so it gets the same finger
@@ -83,10 +83,6 @@ export function autoFinger() {
 // ---------- numbers drawn over the sheet ----------
 let fingPos = [];
 export const getFingPos = () => fingPos;
-function noteheadRect(src) {
-  try { const g = osmd.EngravingRules.GNote(src); if (!g) return null;
-    const h = g.getNoteheadSVGs && g.getNoteheadSVGs(); const el = (h && h[0]) || g.getSVGGElement(); return el ? el.getBoundingClientRect() : null; } catch (e) { return null; }
-}
 export function drawFingerOverlay() {
   const L = $('fingLayer'); fingPos = [];
   if (S.kind !== 'xml' || !osmd || !osmd.Sheet || !S.steps.length) { L.innerHTML = ''; return; }

@@ -63,3 +63,12 @@ export async function sniff(f) {
   if (enc !== 'utf-8') text = text.replace(/(<\?xml[^>]*encoding=["'])utf-16(["'])/i, '$1UTF-8$2');
   return { kind: 'xml', data: enc === 'utf-8' ? f : new Blob([text], { type: 'application/xml' }), text };
 }
+
+/** The MusicXML text inside a compressed .mxl file. */
+export async function mxlScoreText(blob) {
+  const buf = await blob.arrayBuffer(), entries = zipEntries(buf), dec = new TextDecoder('utf-8');
+  const c = entries.find(e => e.name === 'META-INF/container.xml');
+  const root = c ? (dec.decode(await zipGet(buf, c)).match(/full-path=["']([^"']+)["']/) || [])[1] : null;
+  const en = entries.find(e => e.name === root) || entries.find(e => /\.(musicxml|xml)$/i.test(e.name) && !e.name.startsWith('META-INF'));
+  return en ? dec.decode(await zipGet(buf, en)) : '';
+}

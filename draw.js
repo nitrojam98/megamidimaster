@@ -2,6 +2,7 @@
 import { $, S, NAMES, isBlack, noteName } from './core.js';
 import { reqNotes } from './practice.js';
 import { fingerOf, showFing } from './fingering.js';
+import { chordsOn } from './chords.js';
 
 const fall = $('fall'), keys = $('keys');
 let fx, kx, dpr = 1;
@@ -45,10 +46,27 @@ function drawFall() {
   fx.font = `600 ${12 * dpr}px Figtree,sans-serif`; fx.textAlign = 'left';
   for (const st of S.steps) if (st.jump) { const y = yOf(st.t); if (y < -2 || y > H + 2) continue; fx.beginPath(); fx.moveTo(0, y); fx.lineTo(W, y); fx.stroke(); fx.fillText('↩ Wiederholung', 8 * dpr, y - 5 * dpr); }
   fx.setLineDash([]);
+  if (chordsOn() && S.chords) {                                                   // chord names where they change
+    fx.font = `800 ${14 * dpr}px Figtree,sans-serif`; fx.textAlign = 'left';
+    let last = '';
+    for (const c of S.chords) {
+      const y = yOf(c.t), same = c.name === last; last = c.name;
+      if (same || y < -20 || y > H + 2) continue;
+      const w = fx.measureText(c.name).width + 12 * dpr;
+      fx.fillStyle = 'rgba(169,222,252,0.14)'; rr(fx, 6 * dpr, y - 22 * dpr, w, 20 * dpr, 6 * dpr); fx.fill();
+      fx.fillStyle = '#a9defc'; fx.fillText(c.name, 12 * dpr, y - 7 * dpr);
+    }
+  }
   const cur = S.mode === 'wait' ? S.steps[S.i] : null, fing = showFing();
   for (let k = 0; k < S.steps.length; k++) {
     const s = S.steps[k], y0 = yOf(s.t);
     if (y0 < -50 * dpr) break;
+    (s.graces || []).forEach((g, i, gs) => {
+      const p = P[g.m]; if (!p) return;
+      const y = y0 + (gs.length - i) * 0.065 * S.tempo * pps;
+      fx.globalAlpha = 0.75; fx.fillStyle = g.h === 'R' ? '#3fb6ff' : '#ff9a3c';
+      rr(fx, p.x + p.w * 0.3, y - 5 * dpr, p.w * 0.4, 5 * dpr, 2 * dpr); fx.fill(); fx.globalAlpha = 1;
+    });
     for (const n of s.notes) {
       const p = P[n.m]; if (!p) continue;
       const h = Math.max(6 * dpr, n.d * pps - 3 * dpr), y = y0 - h;

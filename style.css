@@ -150,3 +150,10 @@ body.editing #sheetWrap{cursor:crosshair}
 #loopLayer i.pick{background:rgba(63,182,255,.18);border-color:rgba(63,182,255,.8)}
 body.picking #sheetWrap{cursor:pointer;outline:3px solid #3fb6ff;outline-offset:-3px}
 @media(max-width:700px){#loopLbl{display:none}}
+/* chord names */
+#chordLayer{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}
+#chordLayer span{position:absolute;transform:translate(0,-100%);font:800 16px/1 Figtree,sans-serif;color:#1659c7;white-space:nowrap;padding:1px 3px;border-radius:4px;background:color-mix(in srgb,var(--paper) 80%,transparent);border-bottom:2px dotted rgba(22,89,199,.5)}
+.chordcell{display:none}
+body.chords .hud .chordcell{display:block;min-width:58px}
+body.chords #fstat .chordcell{display:inline;color:#a9defc;font-size:16px}
+.hud .chordcell b{color:#a9defc}

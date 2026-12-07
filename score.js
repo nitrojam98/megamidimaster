@@ -3,6 +3,7 @@
 import { $, S, store, setMsg, emit, isBlack } from './core.js';
 import { preloadRange } from './audio.js';
 import { demoXml } from './demo.js';
+import { mxlScoreText } from './zip.js';
 
 export let osmd = null;
 const OSMD = () => window.opensheetmusicdisplay;
@@ -20,17 +21,38 @@ function makeOsmd() {
   try { osmd.EngravingRules.PageTopMargin = 2; osmd.EngravingRules.PageBottomMargin = 2; } catch (e) {}
 }
 
+// articulations (OSMD ArticulationEnum)
+const ART_SHORT = new Set([6, 7, 8]);            // staccato, staccatissimo, spiccato → played short
+const ART_ACCENT = new Set([0, 1, 3, 4, 5]);     // accents and marcato → played louder
+const ART_FERMATA = new Set([10, 11]);
+const ROOT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const KIND_SUFFIX = ['', 'm', '+', 'dim', '7', 'maj7', 'm7', 'dim7', '7#5', 'm7b5', 'm(maj7)', '6', 'm6', '9', 'maj9', 'm9', '11', 'maj11', 'm11', '13', 'maj13', 'm13', 'sus2', 'sus4', 'N6', 'It6', 'Fr6', 'Ger6', 'ped', '5', 'Tristan', ''];
+/** Text of a chord symbol printed in the score (e.g. "F7", "Bb/D"). */
+function chordText(cc) {
+  try { const lib = window.opensheetmusicdisplay.ChordSymbolContainer; if (lib && lib.calculateChordText) { const t = lib.calculateChordText(cc, 0, null); if (t) return t; } } catch (e) {}
+  try {
+    const pc = p => ((p.getHalfTone ? p.getHalfTone() : p.halfTone) % 12 + 12) % 12;
+    let t = ROOT_NAMES[pc(cc.RootPitch)] + (KIND_SUFFIX[cc.ChordKind] || '');
+    if (cc.BassPitch) t += '/' + ROOT_NAMES[pc(cc.BassPitch)];
+    return t;
+  } catch (e) { return ''; }
+}
+/** Swing: an eighth on the off-beat moves to the last third of the beat (triplet feel). x = position in the bar, whole notes. */
+const swingShift = x => { const q = x * 4, f = q - Math.floor(q); return Math.abs(f - 0.5) < 1e-6 ? (2 / 3 - 0.5) / 4 : 0; };
+
 /**
  * Walk the score exactly like the OSMD cursor does (only positions with visible voice entries),
  * so step k and the cursor always talk about the same moment.
  * Time follows the "enrolled" timestamp (keeps counting through repeats) and every tempo change.
+ * Playback details: grace notes (s.graces), staccato/accents (n.short / n.accent), fermatas (a short hold),
+ * swing eighths (S.swing) and printed chord symbols (s.chord).
  */
 function buildStepsFromSheet() {
   const sheet = osmd.Sheet, it = sheet.MusicPartManager.getIterator();
   try { it.SkipInvisibleNotes = false; } catch (e) {}
   let bpm = sheet.DefaultStartTempoInBpm || 100; S.bpm = bpm;
   const steps = [], measures = [], bars = [], firstK = new Map();
-  let lastM = -1, lastSrc = -1, lastTe = 0, t = 0, guard = 0;
+  let lastM = -1, lastSrc = -1, lastTe = 0, t = 0, hold = 0, guard = 0;
   while (!it.EndReached && guard++ < 50000) {
     const en = it.CurrentEnrolledTimestamp, src = it.currentTimeStamp.RealValue;
     const te = en ? en.RealValue : src;
@@ -39,15 +61,26 @@ function buildStepsFromSheet() {
     const k = steps.length, jump = src < lastSrc - 1e-9; lastSrc = src;
     const mi = it.CurrentMeasureIndex, sm = sheet.SourceMeasures[mi];
     if (mi !== lastM || jump) {
-      lastM = mi; measures.push(t);
+      lastM = mi; measures.push(t + hold);
       const sig = sm && sm.ActiveTimeSignature, den = sig ? sig.Denominator : 4;
-      bars.push({ t, mi, bar: sm ? sm.getPrintedMeasureNumber() : mi + 1, den, beats: sm && sm.Duration ? Math.max(1, Math.round(sm.Duration.RealValue * den)) : 4 });
+      bars.push({ t: t + hold, mi, bar: sm ? sm.getPrintedMeasureNumber() : mi + 1, den, beats: sm && sm.Duration ? Math.max(1, Math.round(sm.Duration.RealValue * den)) : 4 });
     }
-    const bar = bars.length ? bars[bars.length - 1].bar : 1;
-    const notes = [];
+    const bar = bars.length ? bars[bars.length - 1].bar : 1, den = bars.length ? bars[bars.length - 1].den : 4;
+    const inBar = src - (sm && sm.AbsoluteTimestamp ? sm.AbsoluteTimestamp.RealValue : 0);
+    const swing = S.swing && den === 4, sh = swing ? swingShift(inBar) : 0;
+    const notes = [], graces = [], seen = new Set(); let chord = '', fermata = false;
     const ves = typeof it.CurrentVisibleVoiceEntries === 'function' ? it.CurrentVisibleVoiceEntries() : it.CurrentVoiceEntries;
     for (const ve of ves || []) {
-      if (ve.IsGrace) continue;
+      const staffH = ve.ParentSourceStaffEntry && ve.ParentSourceStaffEntry.ParentStaff ? (ve.ParentSourceStaffEntry.ParentStaff.idInMusicSheet === 0 ? 'R' : 'L') : 'R';
+      const se = ve.ParentSourceStaffEntry;
+      if (se && !seen.has(se)) { seen.add(se); for (const cc of se.ChordContainers || []) if (!chord) chord = chordText(cc); }
+      if (ve.IsGrace) {                                  // little notes before the beat: played quickly, never required
+        for (const n of ve.Notes) if (!n.isRest() && n.Pitch) graces.push({ m: n.halfTone + 12, h: staffH });
+        continue;
+      }
+      const arts = (ve.Articulations || []).map(a => a.articulationEnum);
+      const short = arts.some(a => ART_SHORT.has(a)), accent = arts.some(a => ART_ACCENT.has(a));
+      if (arts.some(a => ART_FERMATA.has(a))) fermata = true;
       for (const n of ve.Notes) {
         if (n.isRest() || !n.Pitch) continue;
         if (n.NoteTie && n.NoteTie.StartNote !== n) continue;            // continuation of a tie: already sounding
@@ -55,13 +88,18 @@ function buildStepsFromSheet() {
         if (n.NoteTie && n.NoteTie.Notes) len = n.NoteTie.Notes.reduce((a, x) => a + x.Length.RealValue, 0);
         const staff = n.ParentStaffEntry.ParentStaff.idInMusicSheet, m = n.halfTone + 12;
         const ff = n.Fingering && parseInt(n.Fingering.value, 10), fFile = ff >= 1 && ff <= 5 ? ff : 0;
+        const d = Math.max(0.08, (len + (swing ? swingShift(inBar + len) - sh : 0)) * 240 / bpm);
         if (!firstK.has(n)) firstK.set(n, k);
         const ex = notes.find(x => x.m === m);
         if (ex) { ex.srcs.push(n); if (!ex.fFile) ex.fFile = fFile; }
-        else notes.push({ m, d: Math.max(0.08, len * 240 / bpm), h: staff === 0 ? 'R' : 'L', srcs: [n], fFile, k0: firstK.get(n) });
+        else notes.push({ m, d, h: staff === 0 ? 'R' : 'L', srcs: [n], fFile, k0: firstK.get(n), short, accent });
       }
     }
-    steps.push({ t, te, notes, hit: new Set(), done: false, jump, bar, mi });
+    const tt = t + hold + sh * 240 / bpm;
+    if (fermata && notes.length) {                     // hold a fermata about half as long again; everything after waits
+      const ext = Math.max(...notes.map(n => n.d)) * 0.6; notes.forEach(n => n.d += ext); hold += ext;
+    }
+    steps.push({ t: tt, te, notes, graces, chord, hit: new Set(), done: false, jump, bar, mi });
     it.moveToNextVisibleVoiceEntry(false);
   }
   return { steps, measures, bars };
@@ -82,7 +120,7 @@ function buildStepsFromMidi(buf) {
   for (const n of all) {
     const last = steps[steps.length - 1];
     if (last && n.t - last.t < 0.04) { if (!last.notes.some(x => x.m === n.m)) last.notes.push(n); }
-    else steps.push({ t: n.t, te: n.t, notes: [n], hit: new Set(), done: false });
+    else steps.push({ t: n.t, te: n.t, notes: [n], graces: [], chord: '', hit: new Set(), done: false });
   }
   const measures = [], bars = [], ts = midi.header.timeSignatures[0], num = (ts && ts.timeSignature[0]) || 4;
   const spm = 60 / S.bpm * num, end = all.length ? all[all.length - 1].t + 1 : 0;
@@ -91,10 +129,21 @@ function buildStepsFromMidi(buf) {
   return { steps, measures, bars, name: midi.name };
 }
 
+/** Is the piece marked "Swing" / "Shuffle"? (MusicXML text or the <swing> element) */
+function detectSwing(xml) {
+  if (!xml) return false;
+  if (/<swing>\s*<straight\s*\/>/i.test(xml)) return false;
+  return /<swing>/i.test(xml) || /<words[^>]*>[^<]*(swing|shuffle)[^<]*</i.test(xml);
+}
 async function loadXml(content, name) {
   $('sheetMsg').style.display = 'none'; $('sheet').style.display = '';
   setMsg('Lade Noten …');
   if (!osmd) makeOsmd();
+  let xml = typeof content === 'string' ? content : '';
+  if (!xml && content instanceof Blob) { try { xml = await mxlScoreText(content); } catch (e) {} }
+  S.swingFound = detectSwing(xml);
+  const sw = store.get('swing', 'auto'); S.swing = sw === 'on' || (sw === 'auto' && S.swingFound);
+  osmd.EngravingRules.RenderChordSymbols = store.get('chords', true);
   await osmd.load(content);
   osmd.render();
   osmd.cursor.SkipInvisibleNotes = false;
@@ -113,6 +162,7 @@ function loadMidi(buf, name) {
 }
 function setup({ steps, measures, bars }, title) {
   S.steps = steps; S.measures = measures; S.bars = bars; S.beats = makeBeats(steps, bars);
+  if (S.kind === 'midi') { S.swing = false; S.swingFound = false; }
   $('title').textContent = title || 'Ohne Titel';
   const ms = steps.flatMap(s => s.notes.map(n => n.m));
   if (ms.length) {   // keyboard range: the piece plus a little air, starting on C or F, ending on E or H
@@ -131,7 +181,7 @@ function makeBeats(steps, bars) {
   const beats = [], last = steps.length ? Math.max(...steps.slice(-8).map(s => s.t + Math.max(0, ...s.notes.map(n => n.d)))) : 0;
   bars.forEach((b, i) => {
     const end = i + 1 < bars.length ? bars[i + 1].t : Math.max(last, b.t + 0.1), len = (end - b.t) / b.beats;
-    for (let k = 0; k < b.beats; k++) beats.push({ t: b.t + k * len, down: k === 0, len });
+    for (let k = 0; k < b.beats; k++) beats.push({ t: b.t + k * len, down: k === 0, len, idx: k, of: b.beats });
   });
   return beats;
 }
@@ -210,6 +260,12 @@ export function initScore() {
 /** For tests: the notes under the cursor as "E4+C3". */
 export function cursorNotes() {
   try { return osmd.cursor.NotesUnderCursor().filter(n => n.Pitch && !n.isRest()).map(n => { const m = n.halfTone + 12; return ['C','Cis','D','Dis','E','F','Fis','G','Gis','A','B','H'][m % 12] + (Math.floor(m / 12) - 1); }).join('+'); } catch (e) { return '?'; }
+}
+
+/** Screen rectangle of a note's head (OSMD note), or null. */
+export function noteheadRect(src) {
+  try { const g = osmd.EngravingRules.GNote(src); if (!g) return null;
+    const h = g.getNoteheadSVGs && g.getNoteheadSVGs(); const el = (h && h[0]) || g.getSVGGElement(); return el ? el.getBoundingClientRect() : null; } catch (e) { return null; }
 }
 
 /** Boxes of the printed measures (index mi) in sheet-scroll coordinates: [{ mi, bar, x, y, w, h }]. */

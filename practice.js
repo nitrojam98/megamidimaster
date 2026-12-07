@@ -79,8 +79,8 @@ function schedule() {
   while (clock.sched <= last && clock.sched < S.steps.length && S.steps[clock.sched].t <= horizon) {
     const s = S.steps[clock.sched++], when = audioAt(s.t);
     // listen: everything (or the chosen hand); in tempo: only the hand you are not playing
-    const play = S.mode === 'listen' ? reqNotes(s) : S.hand === 'both' ? [] : s.notes.filter(n => n.h !== S.hand);
-    for (const n of play) tone(n.m, n.d / S.tempo, S.mode === 'listen' ? 0.14 : 0.11, when);
+    const mine = n => S.mode === 'listen' ? (S.hand === 'both' || n.h === S.hand) : (S.hand !== 'both' && n.h !== S.hand);
+    playStep(s, s.notes.filter(mine), (s.graces || []).filter(mine), S.mode === 'listen' ? 0.14 : 0.11, when);
   }
   while (clock.countIn.length && clock.countIn[0].t <= horizon) { const b = clock.countIn.shift(); click(audioAt(b.t), b.down); }
   const beats = S.beats || [], stop = looping() ? S.loop.end - 1e-3 : Infinity;
@@ -89,7 +89,15 @@ function schedule() {
     if (b.t < stop && (metroOn() || (countInOn() && b.t < clock.startT - 1e-6))) click(audioAt(b.t), b.down);
   }
 }
-setInterval(schedule, 30);    // keeps the music going even when the screen stutters
+setInterval(schedule, 30);
+
+const GRACE = 0.065;   // seconds per grace note, played just before the beat
+/** Play notes of one step with their articulation (staccato short, accents louder) and grace notes in front. */
+function playStep(s, notes, graces, vol, when) {
+  graces.forEach((g, i) => tone(g.m, GRACE * 1.3, vol * 0.8, when - (graces.length - i) * GRACE));
+  for (const n of notes) tone(n.m, (n.short ? Math.min(n.d, 0.5) * 0.45 : n.d) / S.tempo, vol * (n.accent ? 1.35 : 1), when);
+}
+const isGraceNear = (m, from, to) => { for (let k = Math.max(0, from); k <= to && k < S.steps.length; k++) if ((S.steps[k].graces || []).some(g => g.m === m)) return true; return false; };    // keeps the music going even when the screen stutters
 
 /** Start position for tempo/listen: one bar before the first note (the count-in bar). */
 function leadIn(startT) {
@@ -190,7 +198,7 @@ function advanceWait() {
   const s = S.steps[S.i]; if (!s) return;
   if (!reqNotes(s).every(n => s.hit.has(n.m))) return;
   s.done = true;
-  if (S.hand !== 'both') s.notes.filter(n => n.h !== S.hand).forEach(n => tone(n.m, n.d / S.tempo, 0.12));   // the other hand sounds along
+  if (S.hand !== 'both') playStep(s, s.notes.filter(n => n.h !== S.hand), [], 0.12, 0);   // the other hand sounds along
   S.i = nextReq(S.i + 1);
   if (looping() && S.i > S.loop.b) {                 // end of the passage: count it and start it again
     passDone(); S.i = nextReq(S.loop.a); moveCursor(S.i); return;
@@ -213,6 +221,8 @@ export function noteOn(m, src) {
     if (req.some(n => n.m === m)) {
       if (!s.hit.has(m)) { s.hit.add(m); S.hits++; colorNote(s, m, GREEN); }
       S.pressed.set(m, 'ok'); advanceWait();
+    } else if (isGraceNear(m, S.i, nextReq(S.i + 1))) {
+      S.pressed.set(m, 'neutral');                 // a grace note: fine to play, never required
     } else if (S.steps[S.i - 1] && S.steps[S.i - 1].notes.some(n => n.m === m) && !s.hit.size) {
       S.pressed.set(m, 'neutral');                 // re-striking the note you just played is not a mistake
     } else wrong(m, 'Falsch: ' + noteName(m) + ' – gesucht: ' + req.filter(n => !s.hit.has(n.m)).map(n => noteName(n.m)).join(', '));
@@ -224,6 +234,7 @@ export function noteOn(m, src) {
       if (Math.abs(s.t - S.pos) <= win && reqNotes(s).some(n => n.m === m) && !s.hit.has(m)) { found = s; break; }
     }
     if (found) { found.hit.add(m); S.hits++; S.pressed.set(m, 'ok'); colorNote(found, m, GREEN); }
+    else if (isGraceNear(m, S.i - 2, S.i + 2)) S.pressed.set(m, 'neutral');
     else wrong(m, 'Daneben: ' + noteName(m));
   }
   hud();

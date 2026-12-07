@@ -1,8 +1,9 @@
 // ui.js – the top bar, its two drop-down panels, views, paper colour, full screen and app installation.
-import { $, S, store, on, seg, setSeg, setMsg } from './core.js';
+import { $, S, store, on, emit, seg, setSeg, setMsg } from './core.js';
 import { audio, preloadRange, updateSoundInfo } from './audio.js';
 import { restart, togglePlay, setTempo, setMode, setHand, setLoop, barRange } from './practice.js';
-import { applyZoom, measureBoxes } from './score.js';
+import { applyZoom, measureBoxes, osmd, rerender } from './score.js';
+import { chordsOn } from './chords.js';
 import { sizeCanvases } from './draw.js';
 import { openFingDialog } from './fingering.js';
 
@@ -103,6 +104,18 @@ export function initUi() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && picking) { picking = null; document.body.classList.remove('picking'); drawLoopLayer(); setMsg('Auswahl abgebrochen.'); } });
   on('loop-changed', showLoop); on('rendered', drawLoopLayer); on('loaded', () => { picking = null; document.body.classList.remove('picking'); requestAnimationFrame(showLoop); });
   on('tempo-changed', showTempo);
+  // swing eighths: automatic (when the score says "Swing"/"Shuffle"), always or never – the piece is read again
+  seg('swingSeg', store.get('swing', 'auto'), v => { store.set('swing', v); emit('reload'); });
+  const swingHint = () => { $('swingHint').textContent = S.kind !== 'xml' ? '' : S.swingFound ? '„Swing“ steht in den Noten' + (S.swing ? ' – Achtel werden geswingt' : '') : (S.swing ? 'Achtel werden geswingt' : 'gerade Achtel'); };
+  on('loaded', swingHint);
+  // chord names
+  const chordHint = () => { $('chordHint').textContent = !S.chords || !S.chords.length ? '' : S.chordsPrinted ? 'aus den Noten' : 'ermittelt (blau)'; };
+  seg('chordSeg', chordsOn() ? 'on' : 'off', v => {
+    store.set('chords', v === 'on');
+    if (osmd && S.kind === 'xml') { osmd.EngravingRules.RenderChordSymbols = v === 'on'; if (S.chordsPrinted) { try { osmd.updateGraphic(); } catch (e) {} rerender(); } }
+    emit('chords-toggled');
+  });
+  on('loaded', () => requestAnimationFrame(chordHint));
   // view panel
   seg('viewSeg', store.get('view', 'both'), v => setView(v, true));
   setView(store.get('view', 'both'));

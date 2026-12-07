@@ -6,6 +6,7 @@
 //   practice.js   wait / tempo / listen modes, checking notes, scoring, playback clock
 //   draw.js       falling notes + keyboard canvases
 //   fingering.js  finger numbers: file, own, automatic suggestion, quick entry
+//   chords.js     chord names: printed ones, or worked out from the notes
 //   library.js    pieces in IndexedDB, folders, adding files/ZIPs, backup
 //   zip.js        file recognition and ZIP reader
 //   input.js      MIDI piano, on-screen keys, computer keyboard
@@ -13,10 +14,11 @@
 //   demo.js       built-in example piece
 import { S } from './core.js';
 import { audio, preloadRange, tone, sampleCount } from './audio.js';
-import { initScore, cursorNotes } from './score.js';
+import { initScore, cursorNotes, osmd } from './score.js';
 import { initPractice, update, noteOn } from './practice.js';
 import { initDraw, draw } from './draw.js';
 import { initFingering, getFingPos } from './fingering.js';
+import { initChords, showChordHud } from './chords.js';
 import { initLibrary, startLibrary } from './library.js';
 import { initInput } from './input.js';
 import { initUi } from './ui.js';
@@ -26,6 +28,7 @@ initPractice();     // first: its 'loaded' handler resets the practice state bef
 initScore();
 initDraw();
 initFingering();
+initChords();
 initLibrary();
 initInput();
 initUi();
@@ -39,11 +42,11 @@ addEventListener('pointerdown', function first() {
 let last = performance.now();
 function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000); last = t;
-  update(dt); draw();
+  update(dt); draw(); showChordHud(S.pos);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 startLibrary();
 
 // hooks for automated tests
-Object.assign(window, { __S: S, __noteOn: noteOn, __demo: demoXml, __tone: tone, __buf: sampleCount, __fp: getFingPos, __cursorNotes: cursorNotes });
+Object.assign(window, { __S: S, __noteOn: noteOn, __demo: demoXml, __tone: tone, __buf: sampleCount, __fp: getFingPos, __cursorNotes: cursorNotes, __osmd: () => osmd });

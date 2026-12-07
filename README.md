@@ -16,6 +16,7 @@ auf GitHub Pages, auch offline.
 | `score.js` | MusicXML/MIDI einlesen → Schritte, Notenblatt (OpenSheetMusicDisplay), blauer Cursor, Zoom |
 | `practice.js` | Modi Warten / Im Tempo / Anhören, Noten prüfen, Punkte, Abschnitt-Loop, Metronom/Einzählen, Abspiel-Uhr |
 | `draw.js` | fallende Noten und Tastatur (Canvas) |
+| `chords.js` | Akkordnamen: aus den Noten (gedruckt) oder aus den gespielten Tönen ermittelt |
 | `fingering.js` | Fingersätze: aus Datei, eigene, automatischer Vorschlag, Schnell-Eingabe |
 | `library.js` | Bibliothek in IndexedDB, Ordner, Dateien/ZIPs hinzufügen, Backup |
 | `zip.js` | Dateityp am Inhalt erkennen, ZIP entpacken |
@@ -32,6 +33,8 @@ auf GitHub Pages, auch offline.
   Der Cursor wird über `te` ausgerichtet, nicht durch Mitzählen – so kann er nicht davonlaufen.
 * Beim Abspielen gibt `practice.js` die Noten mit 0,25 s Vorlauf an die Audio-Uhr (`audio.js`).
   Die Anzeige folgt der Zeit, die gerade *hörbar* ist (Android hat 50–300 ms Ausgabeverzögerung).
+* **Wiedergabe-Details** (`score.js`): Vorschlagsnoten (`s.graces`) kurz vor dem Schlag, Staccato kürzer, Akzente lauter,
+  Fermaten etwas gehalten, Swing-Achtel (Off-Beat-Achtel auf das letzte Triolen-Drittel) bei „Swing“/„Shuffle“ in den Noten.
 * **Loop:** `S.loop` hält die Takte von–bis und die Schritt-Indizes `a..b` des ersten Durchgangs. Am Ende des
   Abschnitts zählt `passDone()` den Durchgang und springt zurück (im Tempo mit einem Takt Einzählen).
   Der Abschnitt wird pro Stück in der Bibliothek gemerkt (`rec.loop`).
