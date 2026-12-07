@@ -1,6 +1,7 @@
 // MegaMidiMaster – Service Worker: offline use and receiving files via Android "Teilen"
-const CACHE = 'mmm-v5';
-const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const CACHE = 'mmm-v6';
+const SHELL = ['./', './index.html', './style.css', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
+  './main.js', './core.js', './audio.js', './score.js', './practice.js', './draw.js', './fingering.js', './library.js', './zip.js', './input.js', './ui.js', './demo.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
