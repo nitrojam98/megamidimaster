@@ -50,6 +50,7 @@ export function preloadRange(lo, hi) {
 // sources that start in the future, so a pause can silence them
 let pending = [];
 function track(src, start) { pending.push({ src, start }); src.onended = () => { pending = pending.filter(p => p.src !== src); }; }
+export const pendingCount = () => pending.filter(p => p.start > now() + 0.005).length;
 export function cancelScheduled() {
   const t = now();
   for (const p of pending) if (p.start > t + 0.005) { try { p.src.stop(); } catch (e) {} }

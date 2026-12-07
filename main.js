@@ -13,7 +13,7 @@
 //   ui.js         top bar, panels, views, full screen, installation
 //   demo.js       built-in example piece
 import { S } from './core.js';
-import { audio, preloadRange, tone, sampleCount } from './audio.js';
+import { audio, preloadRange, tone, sampleCount, pendingCount } from './audio.js';
 import { initScore, cursorNotes, osmd } from './score.js';
 import { initPractice, update, noteOn } from './practice.js';
 import { initDraw, draw } from './draw.js';
@@ -49,4 +49,4 @@ requestAnimationFrame(frame);
 startLibrary();
 
 // hooks for automated tests
-Object.assign(window, { __S: S, __noteOn: noteOn, __demo: demoXml, __tone: tone, __buf: sampleCount, __fp: getFingPos, __cursorNotes: cursorNotes, __osmd: () => osmd });
+Object.assign(window, { __S: S, __noteOn: noteOn, __demo: demoXml, __tone: tone, __buf: sampleCount, __pending: pendingCount, __fp: getFingPos, __cursorNotes: cursorNotes, __osmd: () => osmd });

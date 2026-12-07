@@ -117,7 +117,11 @@ export function update(dt) {
   if (!S.steps.length) return;
   if (S.mode === 'wait') {
     const target = S.steps[S.i] ? S.steps[S.i].t : S.steps[S.steps.length - 1].t + 1;
-    S.pos += (target - S.pos) * Math.min(1, dt * 8);
+    if (accomp && S.hand !== 'both' && target > accomp.t0 && target - accomp.t0 < 8) {
+      // one hand: move along with the other hand's music (in tempo), then wait at your next note
+      const p = accomp.t0 + (performance.now() / 1000 - accomp.start) * S.tempo;
+      S.pos = Math.max(S.pos, Math.min(target, p));
+    } else S.pos += (target - S.pos) * Math.min(1, dt * 8);
     return;
   }
   if (!S.playing) return;
@@ -150,7 +154,7 @@ export function restart() {
   cancelScheduled(); uncolorAll();
   S.steps.forEach(s => { s.hit = new Set(); s.done = false; });
   S.hits = S.errors = S.misses = 0; S.finished = false; S.pressed.clear(); S.flash.clear();
-  S.loop.errAtStart = 0;
+  S.loop.errAtStart = 0; accomp = null;
   const from = looping() ? S.loop.a : 0, first = nextReq(from);
   if (S.mode === 'wait') { S.i = first; S.pos = S.steps[first] ? S.steps[first].t : 0; }
   else { S.i = from; S.pos = leadIn(S.steps[first] ? S.steps[first].t : 0); }
@@ -162,6 +166,10 @@ export function togglePlay() {
   if (!S.steps.length) return;
   if (S.finished) restart();
   S.playing = !S.playing; setPlayLabel(S.playing ? 'Pause' : 'Start');
+  if (S.mode === 'wait' && S.playing && S.hand !== 'both') {     // one hand: the other hand plays the bars before your first note
+    const a = looping() ? S.loop.a : 0;
+    if (S.i > a) { S.pos = S.steps[a].t; accompany(a, S.i); }
+  }
   if (S.mode !== 'wait') { if (S.playing) anchor(); else { S.pos = audiblePos(); cancelScheduled(); } }
   if (S.playing) setMsg(S.mode === 'wait' ? 'Spiel die markierten Tasten – ich warte auf dich.' : S.mode === 'tempo' ? (countInOn() ? 'Ein Takt vorzählen – dann spiel mit.' : 'Los geht’s – spiel im Tempo mit.') : 'Hör zu …');
 }
@@ -200,8 +208,9 @@ function advanceWait() {
   const s = S.steps[S.i]; if (!s) return;
   if (!reqNotes(s).every(n => s.hit.has(n.m))) return;
   s.done = true;
-  if (S.hand !== 'both') playStep(s, s.notes.filter(n => n.h !== S.hand), [], 0.12, 0);   // the other hand sounds along
+  const from = S.i;
   S.i = nextReq(S.i + 1);
+  if (S.hand !== 'both') accompany(from, S.i);       // the other hand plays on until your next note
   if (looping() && S.i > S.loop.b) {                 // end of the passage: count it and start it again
     passDone(); S.i = nextReq(S.loop.a); moveCursor(S.i); return;
   }
@@ -209,6 +218,20 @@ function advanceWait() {
   if (S.i >= S.steps.length) finish();
   else setMsg(jumped ? '↩ Wiederholung – weiter an der markierten Stelle' : 'Richtig! Weiter so.', 'ok');
 }
+/**
+ * Practising one hand: play the other hand from step a up to (not including) step z, in tempo, starting now.
+ * Whatever was still scheduled from the previous note is dropped, so it never runs ahead of you.
+ */
+function accompany(a, z) {
+  cancelScheduled();
+  const base = now() + 0.01, t0 = S.steps[a].t, other = n => n.h !== S.hand;
+  accomp = { start: performance.now() / 1000, t0, until: S.steps[Math.min(z, S.steps.length - 1)] ? S.steps[Math.min(z, S.steps.length - 1)].t : t0 };
+  for (let k = a; k < z && k < S.steps.length; k++) {
+    const st = S.steps[k];
+    playStep(st, st.notes.filter(other), k === a ? [] : (st.graces || []).filter(other), 0.12, base + (st.t - t0) / S.tempo);
+  }
+}
+let accomp = null;   // { start, t0, until }: the falling notes follow the accompaniment while it plays
 function wrong(m, text) {
   S.errors++; S.pressed.set(m, 'bad'); S.flash.set(m, performance.now()); flashCursor(); setMsg(text, 'bad');
 }
