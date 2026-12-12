@@ -1,7 +1,7 @@
 // core.js – shared state, settings, small helpers and a tiny event hub.
 // Every other module imports from here; this module imports nothing.
 
-export const APP_VERSION = '3.6 (2026-12-12)';
+export const APP_VERSION = '3.7 (2026-12-12)';
 
 export const $ = id => document.getElementById(id);
 

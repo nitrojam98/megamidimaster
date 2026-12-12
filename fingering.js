@@ -1,6 +1,7 @@
 // fingering.js – finger numbers: from the file, your own, or suggested by the app.
 // Priority: own (s:'m') > from the file (s:'f') > suggestion (s:'a'). Stored per piece in S.fing as "step:midi" → { f, s }.
-import { $, S, store, emit, on, isBlack, noteName, setMsg, armed } from './core.js';
+import { $, S, store, emit, on, noteName, setMsg, armed } from './core.js';
+import { suggestFingering } from './fingeralgo.js';
 import { osmd, noteheadRect } from './score.js';
 
 export const showFing = () => store.get('showFing', true);
@@ -15,68 +16,14 @@ export function fingerOf(k, n) {
 export const hasFingerings = () => Object.keys(S.fing).length > 0;
 const dropSource = src => { for (const k of Object.keys(S.fing)) if (S.fing[k].s === src) delete S.fing[k]; };
 
-// ---------- automatic suggestion: cheapest finger sequence per hand (dynamic programming) ----------
-// Comfortable spans in semitones for right-hand finger pairs (after Parncutt et al. 1997):
-// [minPractical, minComfortable, minRelaxed, maxRelaxed, maxComfortable, maxPractical]
-const SPAN = { '1-2': [-5, -3, 1, 5, 8, 10], '1-3': [-4, -2, 3, 7, 10, 12], '1-4': [-3, -1, 5, 9, 12, 14], '1-5': [-1, 1, 7, 10, 13, 15],
-  '2-3': [1, 1, 1, 2, 3, 5], '2-4': [1, 1, 3, 4, 5, 7], '2-5': [2, 2, 5, 6, 8, 10], '3-4': [1, 1, 1, 2, 2, 4], '3-5': [1, 1, 3, 4, 5, 7], '4-5': [1, 1, 1, 2, 3, 5] };
-function pairCost(f1, a, f2, b, hand) {
-  let d = b - a; if (hand === 'L') d = -d;
-  if (f1 === f2) return a === b ? 0 : 6 + Math.abs(d);
-  if (a === b) return 1.5;
-  if (f1 > f2) { [f1, f2] = [f2, f1]; d = -d; }
-  const [p0, c0, r0, r1, c1, p1] = SPAN[f1 + '-' + f2], w = f1 === 1 ? 2 : 1;
-  let c = 0;
-  if (d < c0) c += 2 * (c0 - d); if (d > c1) c += 2 * (d - c1);
-  if (d < r0) c += w * (r0 - d); if (d > r1) c += w * (d - r1);
-  if (d < p0) c += 10 * (p0 - d); if (d > p1) c += 10 * (d - p1);
-  if (d < 0) c += 1.5;                       // thumb passes under / finger crosses over
-  if ((f1 === 3 && f2 === 4) || (f1 === 4 && f2 === 5)) c += 0.25; // weak fingers
-  return c;
-}
-function combos(c, hand) { // finger tuples for c notes sorted low -> high
-  const out = [], rec = (start, acc) => { if (acc.length === c) { out.push(hand === 'R' ? acc.slice() : acc.slice().reverse()); return; }
-    for (let f = start; f <= 5; f++) { acc.push(f); rec(f + 1, acc); acc.pop(); } };
-  rec(1, []); return out;
-}
+// ---------- automatic suggestion (see fingeralgo.js); your own and printed fingers are kept and the rest fits around them ----------
 export function autoFinger() {
   dropSource('a');
-  for (const hand of ['R', 'L']) {
-    const ev = [];
-    S.steps.forEach((s, k) => { const ns = s.notes.filter(n => n.h === hand).sort((x, y) => x.m - y.m); if (ns.length && ns.length <= 5) ev.push({ k, t: s.t, ns, end: s.t + Math.max(...ns.map(n => n.d)) }); });
-    if (!ev.length) continue;
-    const states = ev.map(e => {
-      const fixed = e.ns.map(n => { const g = fingerOf(e.k, n); return g && g.s !== 'a' ? g.f : 0; });
-      let st = combos(e.ns.length, hand).filter(fs => fs.every((f, i) => !fixed[i] || fixed[i] === f));
-      if (!st.length) st = [e.ns.map((n, i) => fixed[i] || 1)];
-      return st.map(fs => { let c = 0;
-        e.ns.forEach((n, i) => { if (isBlack(n.m) && fs[i] === 1) c += 1; if (isBlack(n.m) && fs[i] === 5) c += 0.5; });
-        for (let i = 1; i < fs.length; i++) c += 0.5 * pairCost(fs[i - 1], e.ns[i - 1].m, fs[i], e.ns[i].m, hand);
-        return { fs, c }; });
-    });
-    let prev = states[0].map(x => ({ cost: x.c, back: -1 }));
-    const backs = [prev];
-    for (let j = 1; j < ev.length; j++) {
-      const A = ev[j - 1], B = ev[j], gap = B.t - A.end, w = gap > 0.6 ? 0.25 : gap > 0.25 ? 0.6 : 1;
-      const cur = states[j].map(sb => {
-        let best = Infinity, bi = 0;
-        states[j - 1].forEach((sa, ia) => {
-          let tc = 0;
-          for (let x = 0; x < A.ns.length; x++) for (let y = 0; y < B.ns.length; y++) tc += pairCost(sa.fs[x], A.ns[x].m, sb.fs[y], B.ns[y].m, hand);
-          const v = prev[ia].cost + w * tc / (A.ns.length * B.ns.length);
-          if (v < best) { best = v; bi = ia; }
-        });
-        return { cost: best + sb.c, back: bi };
-      });
-      backs.push(cur); prev = cur;
-    }
-    let idx = 0; prev.forEach((x, i) => { if (x.cost < prev[idx].cost) idx = i; });
-    for (let j = ev.length - 1; j >= 0; j--) {
-      const fs = states[j][idx].fs;
-      ev[j].ns.forEach((n, i) => { const key = fkey(ev[j].k, n); if (!S.fing[key] && !n.fFile) S.fing[key] = { f: fs[i], s: 'a' }; });
-      idx = backs[j][idx].back;
-    }
-  }
+  const sug = suggestFingering(S.steps, (k, n) => { const g = fingerOf(k, n); return g && g.s !== 'a' ? g.f : 0; });
+  S.steps.forEach((s, k) => s.notes.forEach(n => {
+    const key = fkey(k, n), f = sug[key];
+    if (f && !S.fing[key] && !n.fFile) S.fing[key] = { f, s: 'a' };
+  }));
   emit('fing-changed');
 }
 

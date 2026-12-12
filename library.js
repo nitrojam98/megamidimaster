@@ -5,6 +5,7 @@ import { $, S, store, esc, on, setMsg, armed, APP_VERSION } from './core.js';
 import { sniff } from './zip.js';
 import { loadData, osmd } from './score.js';
 import { autoFinger, drawFingerOverlay, hasFingerings } from './fingering.js';
+import { FING_ALGO } from './fingeralgo.js';
 
 // ---------- storage ----------
 export const DB = {
@@ -107,7 +108,10 @@ export async function openSong(rec) {
   if (S.kind === 'xml' && osmd && osmd.Sheet && rec.kind !== 'demo') {
     const t = (osmd.Sheet.TitleString || '').trim(); if (t && t !== rec.title) { rec.title = t; $('title').textContent = t; }
   }
-  if (!rec.fing && store.get('autoNew', true) && S.steps.length) { autoFinger(); drawFingerOverlay(); }
+  // new piece → suggest; older suggestions (made by an earlier version of the algorithm) are redone, your own stay
+  const oldSug = rec.fing && rec.fingAlgo !== FING_ALGO && Object.values(rec.fing).some(e => e.s === 'a');
+  if (S.steps.length && ((!rec.fing && store.get('autoNew', true)) || oldSug)) { autoFinger(); drawFingerOverlay(); }
+  rec.fingAlgo = FING_ALGO;
   rec.fing = hasFingerings() ? S.fing : rec.fing;
   rec.played = Date.now(); DB.put(rec).catch(() => {});
 }

@@ -17,7 +17,8 @@ auf GitHub Pages, auch offline.
 | `practice.js` | Modi Warten / Im Tempo / Anhören, Noten prüfen, Punkte, Abschnitt-Loop, Metronom/Einzählen, Abspiel-Uhr |
 | `draw.js` | fallende Noten und Tastatur (Canvas) |
 | `chords.js` | Akkordnamen: aus den Noten (gedruckt) oder aus den gespielten Tönen ermittelt |
-| `fingering.js` | Fingersätze: aus Datei, eigene, automatischer Vorschlag, Schnell-Eingabe |
+| `fingering.js` | Fingersätze: aus Datei, eigene, Vorschläge, Eingabe per Antippen der Note |
+| `fingeralgo.js` | Automatischer Fingersatz (Kostenmodell nach Parncutt/Jacobs/Balliauw, dynamische Programmierung; ohne DOM, auch in Node testbar) |
 | `library.js` | Bibliothek in IndexedDB, Ordner, Dateien/ZIPs hinzufügen, Backup |
 | `zip.js` | Dateityp am Inhalt erkennen, ZIP entpacken |
 | `input.js` | MIDI-Klavier, Bildschirm-Tasten, PC-Tastatur |
@@ -50,3 +51,7 @@ auf GitHub Pages, auch offline.
 
 Bibliotheken (über jsDelivr, feste Versionen): OpenSheetMusicDisplay 2.3.1, @tonejs/midi 2.0.28,
 Klavier-Samples tonejs-instrument-piano-mp3 1.1.2 (MIT).
+
+## Tests
+
+`node tests/fingering-test.mjs` vergleicht den automatischen Fingersatz mit Lehrbuch-Fingersätzen (Tonleitern in allen Tonarten, Arpeggien, Hanon, Alberti-Bass, Akkorde). Bei Änderungen an `fingeralgo.js` vorher und nachher laufen lassen und `FING_ALGO` erhöhen, damit gespeicherte Vorschläge neu berechnet werden.
