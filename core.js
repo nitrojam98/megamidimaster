@@ -1,7 +1,7 @@
 // core.js – shared state, settings, small helpers and a tiny event hub.
 // Every other module imports from here; this module imports nothing.
 
-export const APP_VERSION = '3.5 (2026-12-07)';
+export const APP_VERSION = '3.6 (2026-12-12)';
 
 export const $ = id => document.getElementById(id);
 
@@ -45,7 +45,7 @@ export function setMsg(t, cls) {
     clearTimeout(fmT); fmT = setTimeout(() => f.className = '', cls === 'bad' ? 3500 : 2200);
   }
 }
-export function setPlayLabel(t) { $('playBtn').textContent = t; $('fPlay').textContent = t; }
+export function setPlayLabel(t) { $('playBtn').textContent = t; $('fPlay').textContent = t; emit('playing', t === 'Pause'); }
 
 // segmented buttons: <div class="seg"><button data-v="…">
 export function seg(id, val, fn) {

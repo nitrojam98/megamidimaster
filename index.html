@@ -46,7 +46,7 @@
   <div class="prow"><button class="btn" id="installBtn" hidden>App installieren</button></div>
 </div>
 <main id="main" data-view="both">
-  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="loopLayer"></div><div id="chordLayer"></div><div id="fingLayer"></div><div id="sheetMsg"></div></div>
+  <div id="sheetWrap"><div class="zoom"><button id="zOut" aria-label="Noten kleiner">−</button><button id="zIn" aria-label="Noten größer">+</button></div><div id="sheet"></div><div id="loopLayer"></div><div id="chordLayer"></div><div id="fingLayer"></div><div id="fquick" hidden role="toolbar" aria-label="Fingersatz"><span id="fqName"></span><button data-f="1">1</button><button data-f="2">2</button><button data-f="3">3</button><button data-f="4">4</button><button data-f="5">5</button><button data-f="0" aria-label="Fingersatz löschen">⌫</button><button id="fqClose" aria-label="Schließen">✕</button></div><div id="sheetMsg"></div></div>
   <div id="fallWrap"><canvas id="fall"></canvas>
     <div id="msg">Lade Beispielstück …</div>
     <div class="hud"><div class="chordcell"><b id="hChord">–</b><span>Akkord</span></div><div><b id="hBar">1</b><span>Takt</span></div><div><b id="hHit">0</b><span>Richtig</span></div><div><b id="hErr">0</b><span>Fehler</span></div><div><b id="hAcc">–</b><span>Genauigkeit</span></div></div>
@@ -57,13 +57,12 @@
 
 <div id="fctl"><button class="btn chip loopchip" id="fLoop" hidden>🔁 <span id="fLoopLbl"></span> ✕</button><div id="fstat"><b id="fChord" class="chordcell">–</b><span id="fBar">T. 1</span><span id="fHit">✓ 0</span><span id="fErr">✗ 0</span></div><button class="btn primary" id="fPlay">Start</button><button class="btn" id="fRestart" aria-label="Von vorn">⟲</button><button class="btn" id="fExit">✕ Vollbild beenden</button></div>
 <div id="fmsg" role="status"></div>
-<div id="fedit"><span class="hint" id="feditHint">Note antippen, dann Finger wählen</span><button class="fk" data-f="1">1</button><button class="fk" data-f="2">2</button><button class="fk" data-f="3">3</button><button class="fk" data-f="4">4</button><button class="fk" data-f="5">5</button><button class="btn" data-f="0">Löschen</button><button class="btn primary" id="feditDone">Fertig</button></div>
 <dialog id="fingDlg"><h2>Fingersätze</h2>
   <label class="opt"><input type="checkbox" id="fShow"> Fingersätze anzeigen</label>
+  <label class="opt"><input type="checkbox" id="fTap"> Note im Notenblatt antippen → Finger 1–5 eingeben</label>
   <label class="opt"><input type="checkbox" id="fAutoNew"> Bei neuen Stücken automatisch vorschlagen</label>
   <div class="legend"><span><b style="color:#222;background:#fbfaf6;padding:0 4px;border-radius:4px">3</b> aus der Datei</span><span><b style="color:#1659c7;background:#fbfaf6;padding:0 4px;border-radius:4px">3</b> eigene</span><span><i style="color:#6b7280;background:#fbfaf6;padding:0 4px;border-radius:4px;font-weight:600">3</i> Vorschlag</span></div>
   <div class="acts">
-    <button class="btn primary" id="fEdit">✎ Selbst eintragen – Note antippen, Finger wählen</button>
     <button class="btn" id="fAuto">Automatisch vorschlagen (füllt nur leere Noten)</button>
     <button class="btn" id="fClrAuto">Vorschläge entfernen</button>
     <button class="btn" id="fClrMan">Eigene Fingersätze entfernen</button>

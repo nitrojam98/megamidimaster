@@ -102,34 +102,48 @@ export function drawFingerOverlay() {
   });
   if (editSel) { const p = fingPos.find(q => q.k === editSel.k && q.n.m === editSel.m); if (p) html.push(`<i class="sel" style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px"></i>`); }
   L.innerHTML = html.join('');
+  if (editSel) placeQuick();
 }
 
-// ---------- quick manual entry: tap a note, tap 1–5, the next note of that hand is selected ----------
+// ---------- quick entry: tap a note on the sheet → small 1–5 bar next to it; after a finger the next note of that hand is selected ----------
+export const tapOn = () => store.get('tapFing', true);
 let editSel = null;
-export function enterEdit() {
-  if (S.kind !== 'xml') { setMsg('Selbst eintragen geht bei MusicXML-Stücken (mit Notenblatt).', 'bad'); return; }
-  if ($('main').dataset.view === 'fall') emit('view', 'both');
-  store.set('showFing', true); $('fShow').checked = true;
-  document.body.classList.add('editing'); editSel = null; drawFingerOverlay();
-  $('feditHint').textContent = 'Note im Notenblatt antippen, dann Finger wählen';
-}
-export function exitEdit() { document.body.classList.remove('editing'); editSel = null; if (S.kind === 'xml') drawFingerOverlay(); }
-function selectNote(p) {
-  editSel = { k: p.k, m: p.n.m, h: p.n.h }; drawFingerOverlay();
+const isOpen = () => !!editSel;
+export function closeQuick() { if (!editSel) return; editSel = null; $('fquick').hidden = true; if (S.kind === 'xml') drawFingerOverlay(); }
+function placeQuick() {
+  const box = $('fquick'), p = editSel && fingPos.find(q => q.k === editSel.k && q.n.m === editSel.m);
+  if (!p) { box.hidden = true; return; }
   const fg = fingerOf(p.k, p.n);
-  $('feditHint').textContent = noteName(p.n.m) + (p.n.h === 'R' ? ' (rechts)' : ' (links)') + (fg ? ' – jetzt ' + fg.f : '') + ': Finger wählen';
+  $('fqName').textContent = noteName(p.n.m) + (p.n.h === 'R' ? ' r' : ' l');
+  box.querySelectorAll('button[data-f]').forEach(b => b.classList.toggle('on', !!fg && +b.dataset.f === fg.f && fg.s !== 'a'));
+  box.hidden = false;
+  const wrap = $('sheetWrap'), w = box.offsetWidth, h = box.offsetHeight, gap = Math.max(18, p.h);
+  let x = Math.min(Math.max(p.x - w / 2, wrap.scrollLeft + 4), wrap.scrollLeft + wrap.clientWidth - w - 4);
+  // right hand: bar above the note, left hand: below (so it does not hide the other staff) – flip when there is no room
+  let y = p.n.h === 'R' ? p.y - gap - h : p.y + gap;
+  if (y < wrap.scrollTop + 4) y = p.y + gap;
+  if (y + h > wrap.scrollTop + wrap.clientHeight - 4) y = p.y - gap - h;
+  box.style.left = x + 'px'; box.style.top = y + 'px';
+  const top = Math.min(y, p.y - gap), bot = Math.max(y + h, p.y + gap);
+  if (top < wrap.scrollTop || bot > wrap.scrollTop + wrap.clientHeight) wrap.scrollTo({ top: Math.max(0, (top + bot) / 2 - wrap.clientHeight / 2), behavior: 'smooth' });
 }
+function selectNote(p) { editSel = { k: p.k, m: p.n.m, h: p.n.h }; drawFingerOverlay(); }
 function setEditFinger(f) {
   if (!editSel) return;
   const key = editSel.k + ':' + editSel.m;           // editSel.k is always the first pass (see overlay)
   if (f) S.fing[key] = { f, s: 'm' }; else delete S.fing[key];
+  if (!showFing()) { store.set('showFing', true); $('fShow').checked = true; }
   if (Object.values(S.fing).some(e => e.s === 'a')) autoFinger(); else emit('fing-changed');   // suggestions adapt to your entries
+  if (!f) { drawFingerOverlay(); return; }                                                      // delete: stay on this note
   const order = fingPos.filter(q => q.n.h === editSel.h).sort((a, b) => a.k - b.k || (editSel.h === 'R' ? a.n.m - b.n.m : b.n.m - a.n.m));
   const nx = order[order.findIndex(q => q.k === editSel.k && q.n.m === editSel.m) + 1];
-  if (nx) {
-    selectNote(nx);
-    const wrap = $('sheetWrap'); if (nx.y > wrap.scrollTop + wrap.clientHeight - 120) wrap.scrollTo({ top: nx.y - wrap.clientHeight * 0.3, behavior: 'smooth' });
-  } else { editSel = null; drawFingerOverlay(); $('feditHint').textContent = 'Ende erreicht – fertig!'; }
+  if (nx) selectNote(nx); else { closeQuick(); setMsg('Letzte Note dieser Hand erreicht.', 'ok'); }
+}
+function noteAt(e, r = 30) {
+  const wrap = $('sheetWrap'), wr = wrap.getBoundingClientRect(), x = e.clientX - wr.left + wrap.scrollLeft, y = e.clientY - wr.top + wrap.scrollTop;
+  let best = null, bd = r * r;
+  for (const p of fingPos) { const d = (p.x - x) ** 2 + ((p.y - y) * 1.3) ** 2; if (d < bd) { bd = d; best = p; } }
+  return best;
 }
 
 // ---------- dialog ----------
@@ -138,31 +152,35 @@ function fingStats() {
   S.steps.forEach((s, k) => s.notes.forEach(n => { if (n.k0 != null && n.k0 !== k) return; tot++; const g = fingerOf(k, n); if (!g) return; if (g.s === 'f') f++; else if (g.s === 'm') m++; else a++; }));
   $('fingInfo').textContent = tot ? `${tot} Noten: ${f} aus der Datei, ${m} eigene, ${a} Vorschläge, ${tot - f - m - a} ohne Fingersatz.` : '';
 }
-export function openFingDialog() { $('fShow').checked = showFing(); $('fAutoNew').checked = store.get('autoNew', true); fingStats(); $('fingDlg').showModal(); }
+export function openFingDialog() { closeQuick(); $('fShow').checked = showFing(); $('fTap').checked = tapOn(); $('fAutoNew').checked = store.get('autoNew', true); fingStats(); $('fingDlg').showModal(); }
 
 export function initFingering() {
-  $('sheetWrap').addEventListener('pointerdown', e => {
-    if (!document.body.classList.contains('editing') || e.target.closest('.zoom')) return;
-    const wrap = $('sheetWrap'), wr = wrap.getBoundingClientRect(), x = e.clientX - wr.left + wrap.scrollLeft, y = e.clientY - wr.top + wrap.scrollTop;
-    let best = null, bd = 40 * 40;
-    for (const p of fingPos) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = p; } }
-    if (best) selectNote(best);
+  // a short tap (not a scroll) on a note opens the bar; a tap next to the notes closes it
+  let down = null;
+  $('sheetWrap').addEventListener('pointerdown', e => { down = e.target.closest('#fquick,.zoom') ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  $('sheetWrap').addEventListener('pointerup', e => {
+    const d = down; down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || performance.now() - d.t > 600) return;
+    if (!tapOn() || S.playing || S.kind !== 'xml' || document.body.classList.contains('picking')) return;
+    const p = noteAt(e);
+    if (p) selectNote(p); else closeQuick();
   });
-  $('fedit').onclick = e => { const b = e.target.closest('button[data-f]'); if (b) setEditFinger(+b.dataset.f); };
-  $('feditDone').onclick = () => { exitEdit(); setMsg('Fingersätze gespeichert.', 'ok'); };
+  $('fquick').addEventListener('pointerdown', e => e.stopPropagation());
+  $('fquick').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'fqClose') closeQuick(); else setEditFinger(+b.dataset.f); };
   addEventListener('keydown', e => {
-    if (!document.body.classList.contains('editing') || document.querySelector('dialog[open]')) return;
-    if (/^[1-5]$/.test(e.key)) { e.preventDefault(); setEditFinger(+e.key); }
+    if (!isOpen() || document.querySelector('dialog[open]')) return;
+    if (/^[1-5]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); setEditFinger(+e.key); }
     else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { e.preventDefault(); setEditFinger(0); }
-    else if (e.key === 'Escape') exitEdit();
-  });
+    else if (e.key === 'Escape') closeQuick();
+  }, true);
+  on('playing', v => { if (v) closeQuick(); });
   $('fingClose').onclick = () => $('fingDlg').close();
   $('fShow').onchange = e => { store.set('showFing', e.target.checked); drawFingerOverlay(); };
   $('fAutoNew').onchange = e => store.set('autoNew', e.target.checked);
   $('fAuto').onclick = () => { if (!S.steps.length) return; store.set('showFing', true); $('fShow').checked = true; autoFinger(); drawFingerOverlay(); fingStats(); };
   $('fClrAuto').onclick = () => { dropSource('a'); emit('fing-changed'); drawFingerOverlay(); fingStats(); };
   $('fClrMan').onclick = e => armed(e.currentTarget, 'Wirklich alle eigenen entfernen?', () => { dropSource('m'); emit('fing-changed'); drawFingerOverlay(); fingStats(); });
-  $('fEdit').onclick = () => { $('fingDlg').close(); enterEdit(); };
-  on('loaded', () => { exitEdit(); requestAnimationFrame(drawFingerOverlay); });
+  $('fTap').onchange = e => { store.set('tapFing', e.target.checked); if (!e.target.checked) closeQuick(); };
+  on('loaded', () => { closeQuick(); requestAnimationFrame(drawFingerOverlay); });
   on('rendered', drawFingerOverlay);
 }

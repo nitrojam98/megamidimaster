@@ -108,12 +108,13 @@ body.focus .zoom{position:fixed;left:12px;bottom:12px;top:auto;margin:0;float:no
 #fingLayer span.m{color:#1659c7}
 #fingLayer span.a{color:#6b7280;font-style:italic;font-weight:600}
 #fingLayer .sel{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #ff9a3c;box-shadow:0 0 0 3px rgba(255,154,60,.3)}
-#fedit{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:25;display:none;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;padding:10px;border-radius:14px;background:rgba(21,23,28,.96);border:1px solid var(--ff,#ff9a3c);max-width:96vw}
-body.editing #fedit{display:flex}
-body.editing #sheetWrap{cursor:crosshair}
-#fedit .hint{color:#cfd5df;font-size:14px;margin:0 6px}
-#fedit .fk{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:20px;font-weight:800;cursor:pointer}
-#fedit .fk:hover{border-color:#ff9a3c}
+#fquick{position:absolute;z-index:6;display:flex;align-items:center;gap:4px;padding:5px;border-radius:12px;background:rgba(21,23,28,.95);border:1px solid #ff9a3c;box-shadow:0 4px 14px rgba(0,0,0,.35);touch-action:manipulation}
+#fquick[hidden]{display:none}
+#fquick span{color:#cfd5df;font-size:13px;min-width:30px;text-align:center}
+#fquick button{width:42px;height:42px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:#fff;font-size:19px;font-weight:800;cursor:pointer;padding:0}
+#fquick button.on{background:#1659c7;border-color:#3fb6ff}
+#fquick button[data-f="0"],#fquick #fqClose{font-size:16px;font-weight:600;width:36px;color:#cfd5df}
+@media (max-width:560px){#fquick button{width:36px;height:38px}#fquick button[data-f="0"],#fquick #fqClose{width:30px}}
 #fingDlg .opt{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:16px}
 #fingDlg .opt input{width:22px;height:22px;accent-color:var(--acc)}
 #fingDlg .acts{display:grid;gap:8px;margin:14px 0}
